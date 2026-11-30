@@ -10,6 +10,7 @@ const { generateQuestions, AIError } = require('./lib/ai');
 const { attachGame } = require('./lib/game');
 const { attachPhone } = require('./lib/phone');
 const { attachMedia } = require('./lib/media');
+const { attachContacts } = require('./lib/contacts');
 
 async function createApp(env = process.env, { store: givenStore, fetchImpl, log = console } = {}) {
   const store = givenStore || await createStore({
@@ -113,6 +114,8 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
 
   // תמונות וסרטונים בענן
   attachMedia(api, { store, env, fetchImpl, log });
+  // אנשי קשר (ייבוא מאקסל) - להצגת שם המתקשר בטלפון
+  attachContacts(api, { store, log });
 
   let aiBusy = 0;
   api.post('/generate', wrap(async (req, res) => {

@@ -203,3 +203,5 @@ table.report th { background: #f3f4f6; max-width: 220px; overflow: hidden; text-
 @media (max-width: 700px) { .q-item .tools { width: 100%; } .q-item .tools .type-select { flex: 1; } }
 .opt:has(.num) { padding-left: 72px; }
 .overlay { background: #0b1024; }
+.nav-link { padding: 8px 9px; font-size: .95rem; }
+.nav-brand { font-size: 1.05rem; margin-left: 4px; }

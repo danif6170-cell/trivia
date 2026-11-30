@@ -47,6 +47,7 @@
     <button type="button" class="nav-link" data-go="v-edit">📝 החידונים שלי</button>
     <button type="button" class="nav-link" data-go="v-history">📊 היסטוריית משחקים</button>
     <button type="button" class="nav-link" data-go="v-media">🖼️ ספריית מדיה</button>
+    <button type="button" class="nav-link" data-go="v-contacts">📇 אנשי קשר</button>
     <button type="button" class="nav-link hidden" data-go="v-users" id="nav-users">👥 משתמשים</button>
     <span class="nav-spacer"></span>
     <span class="save-state" id="save-state"></span>
@@ -153,6 +154,31 @@
   <div id="media-disabled" class="banner warn static hidden">אחסון בענן לא מוגדר. כדי לשמור תמונות וסרטונים בענן צריך להוסיף <b>CLOUDINARY_URL</b> בהגדרות השרת (ההוראות ב-README). בינתיים תמונות נשמרות בתוך החידון עצמו.</div>
   <div id="media-progress" class="progress hidden"><div></div><span></span></div>
   <div class="media-grid" id="media-grid"></div>
+</div>
+
+<!-- ===== אנשי קשר ===== -->
+<div id="v-contacts" class="wrap hidden">
+  <h1>📇 אנשי קשר <span class="muted" id="ct-count" style="color:#b8c2e0"></span></h1>
+  <div class="card">
+    <p>כשמישהו מתקשר להשתתף במשחק ממספר שברשימה, הוא יופיע במשחק <b>בשם שלו</b> ולא כ"טלפון 123".</p>
+    <p class="muted" style="margin-top:6px">מעלים קובץ Excel או CSV עם עמודה של שם ועמודה של טלפון (בכל סדר, עם או בלי כותרות).</p>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="shrink" id="ct-import">⬆️ ייבוא מקובץ Excel</button>
+      <input type="file" id="ct-file" accept=".xlsx,.csv,.txt" class="hidden">
+      <label class="check shrink"><input type="checkbox" id="ct-replace"> להחליף את כל הרשימה הקיימת</label>
+      <button type="button" class="shrink secondary" id="ct-sample">⬇️ קובץ לדוגמה</button>
+      <button type="button" class="shrink danger" id="ct-clear">🗑️ מחיקת כל הרשימה</button>
+    </div>
+  </div>
+  <form class="card row" id="ct-form">
+    <div><label for="ct-name">שם</label><input id="ct-name" maxlength="40" required></div>
+    <div><label for="ct-phone">טלפון</label><input id="ct-phone" dir="ltr" inputmode="tel" required></div>
+    <button type="submit" class="shrink" style="margin-top:30px">➕ הוספה</button>
+  </form>
+  <div class="card">
+    <input id="ct-search" placeholder="🔍 חיפוש לפי שם או טלפון">
+    <div class="scroll-x" style="margin-top:10px"><table class="report" id="ct-table"></table></div>
+  </div>
 </div>
 
 <!-- ===== משתמשים (מנהל) ===== -->

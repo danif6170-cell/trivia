@@ -1,7 +1,7 @@
 // צד המנחה
 const $ = id => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
-const ADMIN_VIEWS = ['v-edit', 'v-history', 'v-report', 'v-media', 'v-users'];
+const ADMIN_VIEWS = ['v-edit', 'v-history', 'v-report', 'v-media', 'v-contacts', 'v-users'];
 const VIEWS = ['v-login', 'v-loading', ...ADMIN_VIEWS, 'v-lobby', 'v-q', 'v-slide', 'v-rev', 'v-end'];
 let view = 'v-loading';
 function show(v) {
@@ -94,6 +94,7 @@ document.querySelectorAll('.nav-link').forEach(b => b.onclick = async () => {
   if (go === 'v-history') loadHistory();
   if (go === 'v-media') loadMedia();
   if (go === 'v-users') loadUsers();
+  if (go === 'v-contacts') loadContacts();
   show(go);
 });
 
@@ -644,6 +645,58 @@ function printCertificates(players, title, color, logo, when) {
   const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
   if (!w) toast('הדפדפן חסם את החלון. אפשר חלונות קופצים לאתר הזה ונסה שוב.', 6000);
 }
+
+// ---------- אנשי קשר ----------
+let contacts = [];
+async function loadContacts() {
+  try { contacts = await api('GET', '/api/contacts'); } catch (e) { toast(e.message); return; }
+  renderContacts();
+}
+function renderContacts() {
+  $('ct-count').textContent = contacts.length ? '(' + contacts.length + ')' : '';
+  const q = $('ct-search').value.trim().replace(/-/g, '');
+  const rows = q ? contacts.filter(c => c.name.includes(q) || c.phone.includes(q.replace(/\D/g, '') || '~')) : contacts;
+  const t = $('ct-table'); t.innerHTML = '';
+  if (!contacts.length) { t.appendChild(el('tr')).appendChild(el('td', 'muted', 'הרשימה ריקה. ייבא קובץ או הוסף ידנית.')); return; }
+  t.innerHTML = '<tr><th>שם</th><th>טלפון</th><th></th></tr>';
+  for (const c of rows.slice(0, 500)) {
+    const tr = el('tr');
+    const ph = el('td', '', c.phone); ph.dir = 'ltr'; ph.style.textAlign = 'right';
+    const act = el('td'); const del = el('button', 'danger small', 'מחיקה');
+    del.onclick = async () => { try { await api('DELETE', '/api/contacts/' + c.phone); contacts = contacts.filter(x => x !== c); renderContacts(); } catch (e) { toast(e.message); } };
+    act.appendChild(del);
+    tr.append(el('td', '', c.name), ph, act); t.appendChild(tr);
+  }
+  if (rows.length > 500) t.appendChild(el('tr')).appendChild(el('td', 'muted', 'מוצגים 500 ראשונים מתוך ' + rows.length + '. אפשר לחפש.'));
+}
+$('ct-search').oninput = renderContacts;
+$('ct-import').onclick = () => $('ct-file').click();
+$('ct-file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) return toast('הקובץ גדול מדי (עד 8MB)');
+  if ($('ct-replace').checked && !confirm('להחליף את כל הרשימה הקיימת ברשימה מהקובץ?')) return;
+  const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
+  try {
+    const r = await api('POST', '/api/contacts/import', { fileName: f.name, data, mode: $('ct-replace').checked ? 'replace' : 'merge' });
+    toast('יובאו ' + r.imported + ' אנשי קשר. ברשימה יש עכשיו ' + r.total + '.', 5000);
+    loadContacts();
+  } catch (err) { toast(err.message, 6000); }
+};
+$('ct-sample').onclick = () => download(new Blob(['\ufeffשם,טלפון\r\nישראל ישראלי,050-1234567\r\nמשה כהן,052-7654321\r\n'], { type: 'text/csv;charset=utf-8' }), 'אנשי קשר - דוגמה.csv');
+$('ct-clear').onclick = async () => {
+  if (!contacts.length || !confirm('למחוק את כל ' + contacts.length + ' אנשי הקשר?')) return;
+  try { await api('DELETE', '/api/contacts'); contacts = []; renderContacts(); } catch (e) { toast(e.message); }
+};
+$('ct-form').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const c = await api('POST', '/api/contacts', { name: $('ct-name').value, phone: $('ct-phone').value });
+    contacts = contacts.filter(x => x.phone !== c.phone).concat(c).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    $('ct-name').value = $('ct-phone').value = '';
+    renderContacts(); $('ct-name').focus();
+  } catch (err) { toast(err.message, 5000); }
+};
 
 // ---------- ניהול משתמשים (מנהל) ----------
 async function loadUsers() {
