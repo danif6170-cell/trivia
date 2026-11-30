@@ -23,15 +23,32 @@ test('cleanImage: accepts safe images, rejects everything else', () => {
 });
 
 test('cleanQuiz: normalizes and caps everything', () => {
-  const q = cleanQuiz({ title: '   ', questions: Array(150).fill({ text: 'x'.repeat(999), options: ['a'], correct: 9, time: 9999 }) });
+  const q = cleanQuiz({ title: '   ', color: 'red', shuffle: 'yes', questions: Array(1200).fill({ type: 'weird', text: 'x'.repeat(999), options: ['a'], correct: 9, time: 9999, double: true, video: 'javascript:x' }) });
   assert.equal(q.title, 'חידון ללא שם');
+  assert.equal(q.color, ''); assert.equal(q.shuffle, false);
   assert.equal(q.questions.length, MAX_QUESTIONS);
-  assert.equal(q.questions[0].text.length, 300);
-  assert.deepEqual(q.questions[0].options, ['a', '', '', '']);
-  assert.equal(q.questions[0].correct, 0);
-  assert.equal(q.questions[0].time, 120);
+  const x = q.questions[0];
+  assert.deepEqual([x.type, x.text.length, x.correct, x.time, x.video, x.double], ['quiz', 300, 0, 300, '', true]);
+  assert.deepEqual(x.options, ['a', '', '', '']);
   assert.deepEqual(cleanQuiz('garbage').questions, []);
-  assert.deepEqual(cleanQuiz({ questions: [null, 5, 'x'] }).questions.length, 3);
+  assert.equal(cleanQuiz({ questions: [{ type: 'poll', double: true }] }).questions[0].double, undefined, 'double only for quiz questions');
+  assert.equal(cleanQuiz({ questions: [{ video: 'https://youtu.be/abc' }] }).questions[0].video, 'https://youtu.be/abc');
+  assert.equal(cleanQuiz({ color: '#12AB9f', shuffle: true }).color, '#12AB9f');
+});
+
+test('gameQuestions: polls need no correct answer, slides need content, shuffle keeps slides in place', () => {
+  assert.ok(gameQuestions({ questions: [{ type: 'poll', text: 'p', options: ['a', 'b', '', ''], correct: 3 }] }).questions);
+  assert.match(gameQuestions({ questions: [{ type: 'slide' }] }).error, /פריט 1/);
+  assert.match(gameQuestions({ questions: [{ type: 'slide', text: 'מזל טוב' }] }).error, /אף שאלה/);
+  const items = [{ type: 'slide', text: 'פתיחה' }, ...Array.from({ length: 30 }, (_, i) => ({ text: 'ש' + i, options: ['a', 'b'] })), { type: 'slide', text: 'סיום' }];
+  const orders = new Set();
+  for (let k = 0; k < 5; k++) {
+    const g = gameQuestions({ shuffle: true, questions: items });
+    assert.equal(g.questions[0].text, 'פתיחה'); assert.equal(g.questions[31].text, 'סיום');
+    assert.equal(new Set(g.questions.map(q => q.text)).size, 32);
+    orders.add(g.questions.map(q => q.text).join());
+  }
+  assert.ok(orders.size > 1, 'order is shuffled');
 });
 
 test('gameQuestions: reports first broken question', () => {
@@ -255,50 +272,62 @@ test('AI: total failure gives the most useful Hebrew error', async () => {
 // ---------- store ----------
 async function storeContract(s) {
   await s.init(); await s.init(); // זריעה פעם אחת בלבד
-  let list = await s.list();
+  let list = await s.listQuizzes('admin');
   assert.equal(list.length, 1);
   assert.equal(list[0].title, 'חידון לדוגמה');
-  assert.equal(list[0].count, 4);
-  const saved = await s.save(null, { title: 'א', questions: [{ text: 'ש', options: ['1', '2'], correct: 1 }] });
+  assert.deepEqual(await s.listQuizzes('u1'), [], 'new users start empty');
+  const saved = await s.saveQuiz('u1', null, { title: 'א', autoAdvance: 10, questions: [{ text: 'ש', options: ['1', '2'], correct: 1 }] });
   assert.match(saved.id, /^[a-f0-9]{16}$/);
-  const got = await s.get(saved.id);
-  assert.equal(got.questions[0].options.length, 4);
-  assert.equal(got.autoAdvance, 0);
-  await s.save(saved.id, { title: 'א', autoAdvance: 10, questions: [] });
-  assert.equal((await s.get(saved.id)).autoAdvance, 10, 'autoAdvance round-trips');
-  await s.save(saved.id, { title: 'א', autoAdvance: 999, questions: [{ text: 'ש', options: ['1', '2'], correct: 1 }] });
-  assert.equal((await s.get(saved.id)).autoAdvance, 0, 'invalid autoAdvance -> off');
+  const got = await s.getQuiz(saved.id);
+  assert.deepEqual([got.ownerId, got.autoAdvance, got.questions[0].options.length, got.count], ['u1', 10, 4, 1]);
   got.title = 'mutated';
-  assert.equal((await s.get(saved.id)).title, 'א', 'get must return a copy');
+  assert.equal((await s.getQuiz(saved.id)).title, 'א', 'get returns a copy');
   await new Promise(r => setTimeout(r, 5));
-  await s.save(saved.id, { title: 'ב', questions: [] });
-  list = await s.list();
-  assert.equal(list[0].title, 'ב', 'most recently updated first');
-  assert.equal(list[0].count, 0);
-  assert.equal(await s.get('../etc/passwd'), null);
-  assert.equal(await s.save('bad id!', {}), null);
-  assert.equal(await s.remove(saved.id), true);
-  assert.equal(await s.remove(saved.id), false);
-  assert.equal(await s.get(saved.id), null);
+  const second = await s.saveQuiz('u1', null, { title: 'ב', questions: [] });
+  list = await s.listQuizzes('u1');
+  assert.deepEqual(list.map(q => q.title), ['ב', 'א'], 'most recently updated first');
+  assert.equal(await s.getQuiz('../etc/passwd'), null);
+  assert.equal(await s.saveQuiz('u1', 'bad id!', {}), null);
+  assert.equal(await s.deleteQuiz(saved.id), true);
+  assert.equal(await s.deleteQuiz(saved.id), false);
+  assert.equal(await s.getQuiz(saved.id), null);
+  // משתמשים
+  await s.putUser({ id: 'u1', email: 'a@b.co', name: 'א', passHash: 'x', createdAt: 1, updatedAt: 1 });
+  assert.equal((await s.findUserByEmail('a@b.co')).id, 'u1');
+  assert.equal(await s.findUserByEmail('nope@b.co'), null);
+  assert.ok(!('passHash' in (await s.listUsers())[0]));
+  // היסטוריה ומדיה - לפי בעלים
+  const g = await s.saveGame({ ownerId: 'u1', title: 'מ', players: 3, results: { players: [] } });
+  assert.equal((await s.listGames('u1'))[0].title, 'מ');
+  assert.deepEqual(await s.listGames('u2'), []);
+  assert.equal((await s.getGame(g.id)).results.players.length, 0);
+  const m = await s.addMedia({ ownerId: 'u1', url: 'https://x', type: 'image' });
+  assert.equal((await s.listMedia('u1')).length, 1);
+  assert.equal(await s.deleteMedia(m.id), true);
+  assert.equal(second.ownerId, 'u1');
 }
 
-test('fileStore: contract + persistence + atomic file', async () => {
+test('fileStore: contract + persistence + atomic file + migration from old version', async () => {
   const dir = tmpDir();
   await storeContract(fileStore(dir));
   const s2 = fileStore(dir); await s2.init();
-  assert.equal((await s2.list()).length, 1, 'sample not re-seeded after deletion of others');
-  const q = await s2.save(null, { title: 'נשמר', questions: [] });
-  const s3 = fileStore(dir);
-  assert.equal((await s3.get(q.id)).title, 'נשמר');
-  assert.ok(!fs.existsSync(path.join(dir, 'quizzes.json.tmp')));
+  assert.equal((await s2.listQuizzes('admin')).length, 1, 'sample not re-seeded');
+  const q = await s2.saveQuiz('u9', null, { title: 'נשמר', questions: [] });
+  assert.equal((await fileStore(dir).getQuiz(q.id)).title, 'נשמר');
+  assert.ok(!fs.existsSync(path.join(dir, 'db.json.tmp')));
+  // גרסה ישנה: quizzes.json בלי בעלים -> עוברים למנהל
+  const old = tmpDir();
+  fs.writeFileSync(path.join(old, 'quizzes.json'), JSON.stringify({ seeded: true, quizzes: { abc: { id: 'abc', title: 'ישן', questions: [], updatedAt: 1 } } }));
+  const s3 = fileStore(old); await s3.init();
+  assert.deepEqual((await s3.listQuizzes('admin')).map(x => x.title), ['ישן'], 'old quizzes moved to admin, no sample added');
 });
 
 test('fileStore: corrupt file is backed up, not silently lost', async () => {
   const dir = tmpDir();
-  fs.writeFileSync(path.join(dir, 'quizzes.json'), '{broken');
+  fs.writeFileSync(path.join(dir, 'db.json'), '{broken');
   const s = fileStore(dir); await s.init();
-  assert.ok(fs.readdirSync(dir).some(f => f.startsWith('quizzes.json.corrupt-')));
-  assert.equal((await s.list()).length, 1);
+  assert.ok(fs.readdirSync(dir).some(f => f.startsWith('db.json.corrupt-')));
+  assert.equal((await s.listQuizzes('admin')).length, 1);
 });
 
 // מימוש מינימלי של MongoDB לבדיקה (הדרייבר האמיתי לא זמין בסביבת הבדיקה)
@@ -316,12 +345,14 @@ function fakeDb() {
           m.set(f._id, { ...clone(doc), _id: f._id }); return { matchedCount: 1 };
         },
         async deleteOne(f) { return { deletedCount: m.delete(f._id) ? 1 : 0 }; },
+        async countDocuments(f) { return [...m.values()].filter(d => Object.entries(f || {}).every(([k, v]) => d[k] === v)).length; },
         find(f, opts) {
-          let docs = [...m.values()].map(clone);
+          let docs = [...m.values()].map(clone).filter(d => Object.entries(f || {}).every(([k, v]) => d[k] === v));
           const proj = opts && opts.projection;
           if (proj) docs = docs.map(d => { const o = { _id: d._id }; for (const k of Object.keys(proj)) if (k in d) o[k] = d[k]; return o; });
           return {
-            sort(s) { const [k, dir] = Object.entries(s)[0]; docs.sort((a, b) => (a[k] - b[k]) * dir); return this; },
+            sort(s) { const [k, dir] = Object.entries(s)[0]; docs.sort((a, b) => ((a[k] || 0) - (b[k] || 0)) * dir); return this; },
+            limit(n) { docs = docs.slice(0, n); return this; },
             async toArray() { return docs; },
           };
         },

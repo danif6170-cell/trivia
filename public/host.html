@@ -11,69 +11,115 @@
 
 <div id="conn-banner" class="banner warn hidden">החיבור לשרת נותק, מתחבר מחדש...</div>
 <div id="toast" class="toast hidden"></div>
+<img id="brand-logo" class="brand-logo hidden" alt="">
 
-<!-- ===== כניסה ===== -->
-<div id="v-login" class="wrap hidden" style="max-width:440px;padding-top:80px">
-  <h1 class="center">🔒 כניסת מנחה</h1>
-  <form class="card" id="login-form">
-    <label for="password">סיסמה</label>
-    <input id="password" type="password" autocomplete="current-password" required>
-    <p id="login-err" class="err"></p>
-    <button type="submit" style="width:100%;margin-top:12px">כניסה</button>
-  </form>
+<!-- ===== כניסה / הרשמה ===== -->
+<div id="v-login" class="wrap hidden" style="max-width:460px;padding-top:60px">
+  <h1 class="center">🎯 משחק טריוויה</h1>
+  <div class="card">
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="login">כניסה</button>
+      <button type="button" class="tab" data-tab="signup" id="tab-signup">הרשמה</button>
+    </div>
+    <form id="login-form">
+      <div id="signup-name-row" class="hidden">
+        <label for="su-name">השם שלך</label>
+        <input id="su-name" maxlength="60" autocomplete="name">
+      </div>
+      <label for="email">אימייל</label>
+      <input id="email" type="text" autocomplete="username" dir="ltr" required>
+      <label for="password">סיסמה</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <p id="login-err" class="err"></p>
+      <button type="submit" id="login-btn" style="width:100%;margin-top:12px">כניסה</button>
+      <p class="muted small-note" id="admin-note"></p>
+    </form>
+  </div>
 </div>
 
 <!-- ===== טעינה ===== -->
 <div id="v-loading" class="wrap center" style="padding-top:120px"><div class="spinner"></div></div>
 
+<!-- ===== תפריט עליון (באזור הניהול) ===== -->
+<nav id="nav" class="nav hidden">
+  <div class="nav-in">
+    <span class="nav-brand">🎯 טריוויה</span>
+    <button type="button" class="nav-link" data-go="v-edit">📝 החידונים שלי</button>
+    <button type="button" class="nav-link" data-go="v-history">📊 היסטוריית משחקים</button>
+    <button type="button" class="nav-link" data-go="v-media">🖼️ ספריית מדיה</button>
+    <button type="button" class="nav-link hidden" data-go="v-users" id="nav-users">👥 משתמשים</button>
+    <span class="nav-spacer"></span>
+    <span class="save-state" id="save-state"></span>
+    <span class="nav-user" id="nav-user"></span>
+    <button type="button" class="secondary small" id="change-pw">🔑 סיסמה</button>
+    <button type="button" class="secondary small" id="logout">יציאה</button>
+  </div>
+</nav>
+
 <!-- ===== עורך ===== -->
 <div id="v-edit" class="wrap hidden">
-  <div class="row" style="margin-bottom:12px">
-    <h1 style="margin:0">🖥️ ניהול משחק</h1>
-    <span class="shrink save-state" id="save-state"></span>
-    <button class="shrink secondary small hidden" id="logout">יציאה</button>
-  </div>
-  <div id="warn-banner" class="banner warn hidden" style="position:static;margin-bottom:14px;border-radius:12px"></div>
+  <div id="warn-banner" class="banner warn static hidden"></div>
 
   <div class="card">
     <div class="row">
       <div><label for="quiz-select">החידון</label><select id="quiz-select"></select></div>
       <button class="shrink secondary" id="new-quiz" style="margin-top:30px">➕ חידון חדש</button>
-      <button class="shrink danger" id="del-quiz" style="margin-top:30px">🗑️ מחיקת החידון</button>
+      <button class="shrink secondary" id="dup-quiz" style="margin-top:30px" title="שכפול החידון">⧉ שכפול</button>
+      <button class="shrink danger" id="del-quiz" style="margin-top:30px">🗑️ מחיקה</button>
     </div>
     <label for="quiz-title">שם החידון</label>
     <input id="quiz-title" maxlength="100">
-    <div class="row settings">
-      <div>
-        <label for="auto-advance">⏭️ מעבר אוטומטי לשאלה הבאה</label>
-        <select id="auto-advance">
-          <option value="0">כבוי - אני לוחץ "הבא"</option>
-          <option value="5">אחרי 5 שניות של הצגת התשובה</option>
-          <option value="8">אחרי 8 שניות של הצגת התשובה</option>
-          <option value="10">אחרי 10 שניות של הצגת התשובה</option>
-          <option value="15">אחרי 15 שניות של הצגת התשובה</option>
-          <option value="20">אחרי 20 שניות של הצגת התשובה</option>
-          <option value="30">אחרי 30 שניות של הצגת התשובה</option>
-        </select>
-      </div>
-      <div>
-        <label for="all-time">⏱ זמן מענה לכל השאלות</label>
-        <div class="row">
-          <input id="all-time" type="number" min="5" max="120" value="20" aria-label="שניות">
-          <button id="all-time-apply" class="shrink secondary" type="button">החל על כל השאלות</button>
+    <details class="settings-box">
+      <summary>⚙️ הגדרות החידון: מעבר אוטומטי, ערבוב, צבע ולוגו</summary>
+      <div class="row settings">
+        <div>
+          <label for="auto-advance">⏭️ מעבר אוטומטי לשאלה הבאה</label>
+          <select id="auto-advance">
+            <option value="0">כבוי - אני לוחץ "הבא"</option>
+            <option value="5">אחרי 5 שניות של הצגת התשובה</option>
+            <option value="8">אחרי 8 שניות של הצגת התשובה</option>
+            <option value="10">אחרי 10 שניות של הצגת התשובה</option>
+            <option value="15">אחרי 15 שניות של הצגת התשובה</option>
+            <option value="20">אחרי 20 שניות של הצגת התשובה</option>
+            <option value="30">אחרי 30 שניות של הצגת התשובה</option>
+          </select>
+        </div>
+        <div>
+          <label for="all-time">⏱ זמן מענה לכל השאלות</label>
+          <div class="row">
+            <input id="all-time" type="number" min="3" max="300" value="20" aria-label="שניות">
+            <button id="all-time-apply" class="shrink secondary" type="button">החל על הכול</button>
+          </div>
         </div>
       </div>
-    </div>
+      <div class="row settings">
+        <label class="check shrink"><input type="checkbox" id="shuffle"> 🔀 ערבוב סדר השאלות בכל משחק</label>
+        <div class="shrink"><label for="brand-color">🎨 צבע המסך</label><input type="color" id="brand-color" value="#1d2b53"></div>
+        <div>
+          <label>🏷️ לוגו (מוצג בפינת המסך ובתעודות)</label>
+          <div class="row">
+            <button type="button" class="secondary shrink small" id="logo-upload">📷 העלאה</button>
+            <input type="file" id="logo-file" accept="image/*" class="hidden">
+            <img id="logo-preview" class="thumb small hidden" alt="">
+            <button type="button" class="danger shrink small hidden" id="logo-remove">✕</button>
+          </div>
+        </div>
+      </div>
+    </details>
   </div>
 
   <div class="card">
     <div class="row" style="margin-bottom:10px">
-      <h2 style="margin:0">שאלות <span class="muted" id="q-count"></span></h2>
+      <h2 style="margin:0">פריטים <span class="muted" id="q-count"></span></h2>
       <button class="shrink ai-btn" id="ai-open">✨ יצירת שאלות ב-AI</button>
     </div>
     <div id="q-list"></div>
-    <div id="q-empty" class="empty hidden">אין עדיין שאלות. הוסף שאלה או צור שאלות ב-AI.</div>
-    <button id="add-q" class="secondary">➕ הוספת שאלה</button>
+    <div id="q-empty" class="empty hidden">אין עדיין פריטים. הוסף שאלה, סקר או שקופית, או צור שאלות ב-AI.</div>
+    <div class="row">
+      <button id="add-q" class="secondary">❓ שאלה</button>
+      <button id="add-poll" class="secondary">📊 סקר</button>
+      <button id="add-slide" class="secondary">🖼️ שקופית (תמונה / סרטון / ברכה)</button>
+    </div>
   </div>
 
   <p id="edit-err" class="err" style="font-size:1.1rem"></p>
@@ -85,12 +131,48 @@
   </div>
 </div>
 
+<!-- ===== היסטוריית משחקים ===== -->
+<div id="v-history" class="wrap hidden">
+  <h1>📊 היסטוריית משחקים</h1>
+  <div class="card"><div id="history-list"></div></div>
+</div>
+<div id="v-report" class="wrap hidden">
+  <div class="row"><h1 id="report-title" style="margin:0"></h1>
+    <button class="shrink" id="report-csv">⬇️ Excel</button>
+    <button class="shrink secondary" id="report-cert">🏅 תעודות</button>
+    <button class="shrink secondary" id="report-back">חזרה</button></div>
+  <p id="report-meta" class="hint"></p>
+  <div class="card scroll-x"><table class="report" id="report-table"></table></div>
+</div>
+
+<!-- ===== ספריית מדיה ===== -->
+<div id="v-media" class="wrap hidden">
+  <div class="row"><h1 style="margin:0">🖼️ ספריית מדיה</h1>
+    <button class="shrink" id="media-upload">⬆️ העלאת תמונה או סרטון</button>
+    <input type="file" id="media-file" accept="image/*,video/*" multiple class="hidden"></div>
+  <div id="media-disabled" class="banner warn static hidden">אחסון בענן לא מוגדר. כדי לשמור תמונות וסרטונים בענן צריך להוסיף <b>CLOUDINARY_URL</b> בהגדרות השרת (ההוראות ב-README). בינתיים תמונות נשמרות בתוך החידון עצמו.</div>
+  <div id="media-progress" class="progress hidden"><div></div><span></span></div>
+  <div class="media-grid" id="media-grid"></div>
+</div>
+
+<!-- ===== משתמשים (מנהל) ===== -->
+<div id="v-users" class="wrap hidden">
+  <h1>👥 משתמשים</h1>
+  <form class="card row" id="user-form">
+    <div><label for="nu-name">שם</label><input id="nu-name" maxlength="60"></div>
+    <div><label for="nu-email">אימייל</label><input id="nu-email" dir="ltr" required></div>
+    <div><label for="nu-pass">סיסמה</label><input id="nu-pass" type="text" minlength="6" required></div>
+    <button type="submit" class="shrink" style="margin-top:30px">➕ יצירת משתמש</button>
+  </form>
+  <div class="card scroll-x"><table class="report" id="users-table"></table></div>
+</div>
+
 <!-- ===== חלון AI ===== -->
 <dialog id="ai-dialog">
   <form method="dialog" id="ai-form">
     <h2>✨ יצירת שאלות ב-AI</h2>
-    <div id="ai-disabled" class="banner warn hidden" style="position:static;border-radius:10px">
-      יצירה ב-AI לא מוגדרת בשרת. צריך להוסיף מפתח <b>GEMINI_API_KEY</b>, <b>GROQ_API_KEY</b> או <b>OPENROUTER_API_KEY</b> בהגדרות השרת (ההוראות ב-README).
+    <div id="ai-disabled" class="banner warn static hidden">
+      יצירה ב-AI לא מוגדרת בשרת. צריך להוסיף מפתח <b>GEMINI_API_KEY</b>, <b>GROQ_API_KEY</b> או <b>OPENROUTER_API_KEY</b> בהגדרות השרת.
     </div>
     <label for="ai-topic">נושא</label>
     <input id="ai-topic" maxlength="200" placeholder="למשל: פרשת השבוע - פרשת וישב" required>
@@ -113,12 +195,19 @@
       <button id="ai-go" type="button">יצירה</button>
       <button id="ai-cancel" type="button" class="shrink secondary">ביטול</button>
     </div>
-    <div id="ai-busy" class="center hidden" style="margin-top:14px"><div class="spinner dark"></div><p>יוצר שאלות... זה יכול לקחת עד דקה</p></div>
+    <div id="ai-busy" class="center hidden" style="margin-top:14px"><div class="spinner dark"></div><p>יוצר שאלות...</p></div>
   </form>
 </dialog>
 
+<!-- ===== בחירה מספריית המדיה ===== -->
+<dialog id="pick-dialog" class="wide">
+  <h2>בחירה מספריית המדיה</h2>
+  <div class="media-grid" id="pick-grid"></div>
+  <div class="row" style="margin-top:14px"><button type="button" class="shrink secondary" id="pick-cancel">סגירה</button></div>
+</dialog>
+
 <!-- ===== לובי ===== -->
-<div id="v-lobby" class="wrap center hidden">
+<div id="v-lobby" class="wrap center game-view hidden">
   <button class="corner secondary small fs-btn" title="מסך מלא (F)">⛶ מסך מלא</button>
   <h1 id="lobby-title"></h1>
   <div class="lobby-grid">
@@ -127,6 +216,7 @@
       <p id="join-url" class="join-url"></p>
       <p style="font-size:1.5rem">והקישו את הקוד:</p>
       <div class="code-box" id="lobby-code"></div>
+      <p id="phone-join" class="phone-join hidden"></p>
     </div>
     <div class="qr-box"><img id="lobby-qr" alt="קוד QR להצטרפות"><p>או סרקו</p></div>
   </div>
@@ -140,42 +230,66 @@
 </div>
 
 <!-- ===== שאלה ===== -->
-<div id="v-q" class="wrap hidden">
+<div id="v-q" class="wrap game-view hidden">
   <div class="topbar">
     <span id="q-num"></span>
     <div class="timer" id="q-timer"></div>
     <span>ענו: <b id="q-answered">0</b> / <b id="q-total">0</b></span>
   </div>
+  <div id="q-badge" class="q-badge hidden"></div>
   <div class="q-text" id="q-text"></div>
-  <img id="q-img" class="q-img hidden" alt="">
+  <div id="q-media" class="q-media"></div>
   <div class="opts" id="q-opts"></div>
   <div class="center" style="margin-top:20px"><button id="q-skip" class="secondary">הצגת התשובה עכשיו</button></div>
 </div>
 
+<!-- ===== שקופית ===== -->
+<div id="v-slide" class="wrap game-view center hidden">
+  <div class="slide-text" id="slide-text"></div>
+  <div id="slide-media" class="slide-media"></div>
+  <div id="slide-auto" class="auto-box hidden"><span id="slide-auto-text"></span></div>
+  <div class="row" style="margin-top:20px;max-width:600px;margin-inline:auto">
+    <button id="slide-next" class="big">הבא ⬅️</button>
+  </div>
+</div>
+
 <!-- ===== תוצאות שאלה ===== -->
-<div id="v-rev" class="wrap hidden">
+<div id="v-rev" class="wrap game-view hidden">
   <div class="q-text" id="rev-text"></div>
   <div class="bars" id="rev-bars"></div>
   <div class="opts" id="rev-opts"></div>
-  <h2 class="center" style="margin-top:30px">🏅 טבלת המובילים</h2>
-  <ol class="board" id="rev-board"></ol>
+  <div id="rev-board-box">
+    <h2 class="center" style="margin-top:30px">🏅 טבלת המובילים</h2>
+    <ol class="board" id="rev-board"></ol>
+  </div>
   <div id="auto-box" class="auto-box hidden">
     <span id="auto-text"></span>
     <button id="auto-toggle" class="secondary small" type="button"></button>
   </div>
-  <div class="center row" style="margin-top:20px;max-width:600px;margin-inline:auto">
+  <div class="center row" style="margin-top:20px;max-width:700px;margin-inline:auto">
     <button id="rev-next" class="big">הבא ⬅️</button>
+    <button id="rev-top" class="shrink secondary" title="10 המובילים (T)">🏆 10 המובילים</button>
     <button id="rev-end" class="shrink secondary">סיום המשחק</button>
   </div>
 </div>
 
+<!-- ===== 10 המובילים (חלון צף, מקש T) ===== -->
+<div id="top-overlay" class="overlay hidden">
+  <div class="overlay-in">
+    <h1>🏆 10 המובילים</h1>
+    <ol class="board" id="top-board"></ol>
+    <p class="hint">לחיצה על T או Esc לסגירה</p>
+  </div>
+</div>
+
 <!-- ===== סיום ===== -->
-<div id="v-end" class="wrap center hidden">
+<div id="v-end" class="wrap game-view center hidden">
   <h1>🏆 המנצחים</h1>
   <div class="podium" id="podium"></div>
   <ol class="board" id="end-board" start="4"></ol>
-  <div class="row" style="margin-top:30px;max-width:600px;margin-inline:auto">
-    <button id="end-csv">⬇️ הורדת דוח תוצאות (Excel)</button>
+  <div class="row" style="margin-top:30px;max-width:760px;margin-inline:auto">
+    <button id="end-csv">⬇️ דוח תוצאות (Excel)</button>
+    <button id="end-cert" class="secondary">🏅 תעודות למנצחים</button>
     <button id="end-back" class="secondary">חזרה לעורך</button>
   </div>
 </div>

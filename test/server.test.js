@@ -29,7 +29,7 @@ async function http(ctx, method, url, body, cookie) {
   return { status: res.status, body: json, headers: res.headers };
 }
 async function login(ctx) {
-  const r = await http(ctx, 'POST', '/api/login', { password: 'pw' });
+  const r = await http(ctx, 'POST', '/api/login', { email: 'admin', password: 'pw' });
   assert.equal(r.status, 200);
   return r.headers.get('set-cookie').split(';')[0];
 }
@@ -65,28 +65,102 @@ test('auth: everything protected, login works, wrong password and brute force bl
     for (const [m, u] of [['GET', '/api/quizzes'], ['POST', '/api/quizzes'], ['GET', '/api/qr?code=1234'], ['POST', '/api/generate'], ['DELETE', '/api/quizzes/x']]) {
       assert.equal((await http(ctx, m, u, m === 'GET' ? undefined : {})).status, 401, m + ' ' + u);
     }
-    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, 'trivia_admin=forged')).status, 401);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, 'trivia_session=admin.9999999999999.x.forged')).status, 401);
     const st = (await http(ctx, 'GET', '/api/status')).body;
-    assert.deepEqual([st.authRequired, st.loggedIn, st.storage, st.ai], [true, false, 'file', false]);
-    assert.equal((await http(ctx, 'POST', '/api/login', { password: 'nope' })).status, 401);
+    assert.deepEqual([st.loggedIn, st.storage, st.ai, st.signup, st.cloud], [false, 'file', false, true, false]);
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'admin', password: 'nope' })).status, 401);
     const cookie = await login(ctx);
     assert.equal((await http(ctx, 'GET', '/api/status', undefined, cookie)).body.loggedIn, true);
     assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, cookie)).status, 200);
     // ניסיונות מרובים נחסמים (כולל הסיסמה הנכונה)
-    for (let i = 0; i < 10; i++) await http(ctx, 'POST', '/api/login', { password: 'x' + i });
-    const blocked = await http(ctx, 'POST', '/api/login', { password: 'pw' });
+    for (let i = 0; i < 10; i++) await http(ctx, 'POST', '/api/login', { email: 'admin', password: 'x' + i });
+    const blocked = await http(ctx, 'POST', '/api/login', { email: 'admin', password: 'pw' });
     assert.equal(blocked.status, 429);
     // socket בלי עוגייה לא יכול לפתוח משחק
     const anon = await connect(ctx);
-    assert.match((await emit(anon, 'host:create', { quizId: 'x' })).error, /סיסמה/);
+    assert.match((await emit(anon, 'host:create', { quizId: 'x' })).error, /נדרשת כניסה/);
   } finally { await ctx.close(); }
 });
 
-test('no password configured: open access (local use)', async () => {
-  const ctx = await start({ ADMIN_PASSWORD: '' });
+async function signup(ctx, email, password = 'secret1', name = 'בודק') {
+  const r = await http(ctx, 'POST', '/api/signup', { email, password, name });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.headers.get('set-cookie').split(';')[0];
+}
+
+test('accounts: signup, login, each user sees only their own quizzes, games and media', async () => {
+  const ctx = await start();
   try {
-    assert.equal((await http(ctx, 'GET', '/api/quizzes')).status, 200);
-    assert.equal((await http(ctx, 'GET', '/api/status')).body.authRequired, false);
+    // הרשמה: בדיקות קלט
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'bad', password: 'secret1', name: 'x' })).status, 400);
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'a@b.co', password: '123', name: 'x' })).status, 400);
+    const a = await signup(ctx, 'Dan@Example.com', 'secret1', 'דן');
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'dan@example.com', password: 'secret1', name: 'x' })).status, 409, 'email is unique, case-insensitive');
+    const b = await signup(ctx, 'moshe@example.com');
+    const st = (await http(ctx, 'GET', '/api/status', undefined, a)).body;
+    assert.deepEqual([st.user.email, st.user.name, st.user.role], ['dan@example.com', 'דן', 'user']);
+    // כניסה מחדש עם הסיסמה
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'DAN@example.com', password: 'wrong1' })).status, 401);
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'DAN@example.com', password: 'secret1' })).status, 200);
+    // חשבון חדש מתחיל ריק; החידון לדוגמה שייך למנהל
+    assert.deepEqual((await http(ctx, 'GET', '/api/quizzes', undefined, a)).body, []);
+    const qa = (await http(ctx, 'POST', '/api/quizzes', { title: 'של דן', questions: [Q('ש')] }, a)).body;
+    assert.equal(qa.ownerId, st.user.id);
+    // משתמש אחר לא רואה, לא עורך, לא מוחק, לא משכפל ולא מפעיל
+    assert.deepEqual((await http(ctx, 'GET', '/api/quizzes', undefined, b)).body, []);
+    for (const [m, u, body] of [['GET', '/api/quizzes/' + qa.id], ['PUT', '/api/quizzes/' + qa.id, { title: 'פריצה' }], ['DELETE', '/api/quizzes/' + qa.id], ['POST', '/api/quizzes/' + qa.id + '/duplicate', {}]]) {
+      assert.equal((await http(ctx, m, u, body, b)).status, 404, m + ' ' + u);
+    }
+    assert.equal((await http(ctx, 'GET', '/api/quizzes/' + qa.id, undefined, a)).body.title, 'של דן');
+    const hb = await connect(ctx, b);
+    assert.match((await emit(hb, 'host:create', { quizId: qa.id, hostKey: 'x' })).error, /לא נמצא/);
+    // שכפול לבעלים
+    const dup = (await http(ctx, 'POST', '/api/quizzes/' + qa.id + '/duplicate', {}, a)).body;
+    assert.equal(dup.title, 'של דן (עותק)'); assert.notEqual(dup.id, qa.id);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, a)).body.length, 2);
+    // ניהול משתמשים: רק מנהל
+    assert.equal((await http(ctx, 'GET', '/api/users', undefined, a)).status, 403);
+    const admin = await login(ctx);
+    const users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
+    assert.deepEqual(users.map(u => u.email).sort(), ['dan@example.com', 'moshe@example.com']);
+    assert.ok(users.every(u => !('passHash' in u)), 'password hashes never leave the server');
+    // מנהל רואה ומפעיל חידון של משתמש
+    assert.equal((await http(ctx, 'GET', '/api/quizzes/' + qa.id, undefined, admin)).status, 200);
+    // השבתת משתמש: העוגייה מפסיקה לעבוד מיד והכניסה נחסמת
+    const bid = users.find(u => u.email === 'moshe@example.com').id;
+    assert.equal((await http(ctx, 'PUT', '/api/users/' + bid, { disabled: true }, admin)).status, 200);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, b)).status, 401);
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'moshe@example.com', password: 'secret1' })).status, 401);
+    // מנהל יוצר משתמש
+    assert.equal((await http(ctx, 'POST', '/api/users', { email: 'new@x.com', password: 'secret9', name: 'חדש' }, admin)).status, 200);
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'new@x.com', password: 'secret9' })).status, 200);
+    // החלפת סיסמה מבטלת עוגיות ישנות
+    assert.equal((await http(ctx, 'POST', '/api/password', { oldPassword: 'nope', newPassword: 'newpass1' }, a)).status, 400);
+    const ch = await http(ctx, 'POST', '/api/password', { oldPassword: 'secret1', newPassword: 'newpass1' }, a);
+    assert.equal(ch.status, 200);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, a)).status, 401, 'old session invalidated');
+    const a2 = ch.headers.get('set-cookie').split(';')[0];
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, a2)).status, 200);
+  } finally { await ctx.close(); }
+});
+
+test('accounts: signup can be closed; admin login needs ADMIN_PASSWORD; sessions survive restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-'));
+  let ctx = await start({ ALLOW_SIGNUP: 'no', DATA_DIR: dir });
+  let admin;
+  try {
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'a@b.co', password: 'secret1', name: 'x' })).status, 403);
+    assert.equal((await http(ctx, 'GET', '/api/status')).body.signup, false);
+    admin = await login(ctx);
+  } finally { await ctx.close(); }
+  ctx = await start({ DATA_DIR: dir });
+  try {
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, admin)).status, 200, 'cookie still valid after restart');
+  } finally { await ctx.close(); }
+  ctx = await start({ DATA_DIR: dir, ADMIN_PASSWORD: '' });
+  try {
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'admin', password: '' })).status, 401);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, admin)).status, 401, 'no admin without ADMIN_PASSWORD');
   } finally { await ctx.close(); }
 });
 
@@ -329,16 +403,15 @@ test('game: reconnect keeps score, timer reveal, late answers rejected, disconne
   } finally { await ctx.close(); }
 });
 
-test('game: lobby cancel closes room; player limit', async () => {
+test('game: lobby cancel closes room; no practical participant limit', async () => {
   const ctx = await start();
   try {
     const c = await login(ctx);
     const { host, code } = await newGame(ctx, c, [Q('1')]);
     const s = await connect(ctx);
     const results = [];
-    for (let i = 0; i < 121; i++) results.push(await emit(s, 'player:join', { code, name: 'p' + i, playerKey: 'pk' + i }));
-    assert.ok(results.slice(0, 120).every(r => r.ok));
-    assert.match(results[120].error, /מלא/);
+    for (let i = 0; i < 300; i++) results.push(await emit(s, 'player:join', { code, name: 'p' + i, playerKey: 'pk' + i }));
+    assert.ok(results.every(r => r.ok), '300 participants join fine');
     host.emit('host:close');
     await sleep(100);
     assert.equal(ctx.game.rooms.has(code), false);

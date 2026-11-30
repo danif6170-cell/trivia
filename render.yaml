@@ -17,5 +17,9 @@ services:
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: YEMOT_PHONE
+        sync: false
       - key: SESSION_SECRET
         generateValue: true

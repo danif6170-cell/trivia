@@ -8,12 +8,14 @@ const { createStore } = require('./lib/store');
 const { createAuth } = require('./lib/auth');
 const { generateQuestions, AIError } = require('./lib/ai');
 const { attachGame } = require('./lib/game');
+const { attachPhone } = require('./lib/phone');
+const { attachMedia } = require('./lib/media');
 
 async function createApp(env = process.env, { store: givenStore, fetchImpl, log = console } = {}) {
   const store = givenStore || await createStore({
     mongoUri: env.MONGODB_URI, dataDir: env.DATA_DIR || path.join(__dirname, 'data'), log,
   });
-  const auth = createAuth({ password: env.ADMIN_PASSWORD, secret: env.SESSION_SECRET });
+  const auth = await createAuth({ store, env });
 
   const app = express();
   app.set('trust proxy', 1);
@@ -26,45 +28,91 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   });
   app.use(express.json({ limit: '15mb' }));
 
+  const server = http.createServer(app);
+  const io = new Server(server, { maxHttpBufferSize: 1e6, pingInterval: 10000, pingTimeout: 8000 });
+  const game = attachGame(io, { store, getUser: h => auth.userFromCookieHeader(h), log });
+
+  // ---------- חיבור טלפוני (ימות המשיח) - לפני ה-API המוגן בסיסמה ----------
+  app.use(['/api/yemot', '/yemot'], express.urlencoded({ extended: false, limit: '100kb' }));
+  attachPhone(app, { phone: game.phone, env, log });
+
   const page = name => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
   app.get('/play', page('play.html'));
   app.get('/host', page('host.html'));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
-  // ---------- API ----------
   const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => {
     log.error(e);
     res.status(500).json({ error: 'שגיאת שרת' });
   });
 
-  app.get('/api/status', (req, res) => {
+  // ---------- API פתוח ----------
+  app.get('/api/status', wrap(async (req, res) => {
+    const user = await auth.userFromCookieHeader(req.headers.cookie).catch(() => null);
     res.json({
-      authRequired: auth.enabled,
-      loggedIn: auth.isAdminCookieHeader(req.headers.cookie),
-      storage: store.mode,
-      warning: store.warning || null,
+      user, loggedIn: !!user, signup: auth.allowSignup, adminLogin: !!env.ADMIN_PASSWORD,
+      storage: store.mode, warning: store.warning || null,
       ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY),
+      cloud: !!env.CLOUDINARY_URL,
+      phone: env.YEMOT_PHONE || null,
     });
-  });
-  app.post('/api/login', (req, res) => auth.login(req, res));
+  }));
+  app.post('/api/login', wrap((req, res) => auth.login(req, res)));
+  app.post('/api/signup', wrap((req, res) => auth.signup(req, res)));
   app.post('/api/logout', (req, res) => auth.logout(req, res));
 
+  // ---------- API למשתמשים מחוברים ----------
   const api = express.Router();
-  api.use(auth.middleware);
+  api.use((req, res, next) => { auth.required(req, res, next).catch(next); });
+  api.post('/password', wrap((req, res) => auth.changePassword(req, res)));
 
-  api.get('/quizzes', wrap(async (req, res) => res.json(await store.list())));
+  // חידון שייך למשתמש (או שהמשתמש מנהל)
+  const mine = (req, doc) => doc && (doc.ownerId === req.user.id || req.user.role === 'admin');
+
+  api.get('/quizzes', wrap(async (req, res) => res.json(await store.listQuizzes(req.user.id))));
   api.get('/quizzes/:id', wrap(async (req, res) => {
-    const q = await store.get(req.params.id);
-    q ? res.json(q) : res.status(404).json({ error: 'החידון לא נמצא' });
+    const q = await store.getQuiz(req.params.id);
+    mine(req, q) ? res.json(q) : res.status(404).json({ error: 'החידון לא נמצא' });
   }));
-  api.post('/quizzes', wrap(async (req, res) => res.json(await store.save(null, req.body))));
+  api.post('/quizzes', wrap(async (req, res) => res.json(await store.saveQuiz(req.user.id, null, req.body))));
   api.put('/quizzes/:id', wrap(async (req, res) => {
-    const q = await store.save(req.params.id, req.body);
+    const existing = await store.getQuiz(req.params.id);
+    if (existing && !mine(req, existing)) return res.status(404).json({ error: 'החידון לא נמצא' });
+    const q = await store.saveQuiz(existing ? existing.ownerId : req.user.id, req.params.id, req.body);
     q ? res.json({ id: q.id, updatedAt: q.updatedAt }) : res.status(400).json({ error: 'מזהה לא תקין' });
   }));
-  api.delete('/quizzes/:id', wrap(async (req, res) => {
-    (await store.remove(req.params.id)) ? res.json({ ok: true }) : res.status(404).json({ error: 'החידון לא נמצא' });
+  api.post('/quizzes/:id/duplicate', wrap(async (req, res) => {
+    const q = await store.getQuiz(req.params.id);
+    if (!mine(req, q)) return res.status(404).json({ error: 'החידון לא נמצא' });
+    res.json(await store.saveQuiz(req.user.id, null, { ...q, title: (q.title + ' (עותק)').slice(0, 100) }));
   }));
+  api.delete('/quizzes/:id', wrap(async (req, res) => {
+    const q = await store.getQuiz(req.params.id);
+    if (!mine(req, q)) return res.status(404).json({ error: 'החידון לא נמצא' });
+    await store.deleteQuiz(q.id);
+    res.json({ ok: true });
+  }));
+
+  // היסטוריית משחקים ודוחות
+  api.get('/games', wrap(async (req, res) => res.json(await store.listGames(req.user.id))));
+  api.get('/games/:id', wrap(async (req, res) => {
+    const g = await store.getGame(req.params.id);
+    mine(req, g) ? res.json(g) : res.status(404).json({ error: 'המשחק לא נמצא' });
+  }));
+  api.delete('/games/:id', wrap(async (req, res) => {
+    const g = await store.getGame(req.params.id);
+    if (!mine(req, g)) return res.status(404).json({ error: 'המשחק לא נמצא' });
+    await store.deleteGame(g.id);
+    res.json({ ok: true });
+  }));
+
+  // ניהול משתמשים (מנהל בלבד)
+  api.get('/users', auth.adminOnly, wrap(async (req, res) => res.json(await store.listUsers())));
+  api.post('/users', auth.adminOnly, wrap((req, res) => auth.adminCreate(req, res)));
+  api.put('/users/:id', auth.adminOnly, wrap((req, res) => auth.adminUpdate(req, res)));
+
+  // תמונות וסרטונים בענן
+  attachMedia(api, { store, env, fetchImpl, log });
 
   let aiBusy = 0;
   api.post('/generate', wrap(async (req, res) => {
@@ -88,17 +136,13 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   app.use('/api', api);
   app.use('/api', (req, res) => res.status(404).json({ error: 'לא נמצא' }));
   app.use((err, req, res, next) => {
-    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'החידון גדול מדי (יותר מדי תמונות)' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'החידון גדול מדי (יותר מדי תמונות). כדאי להעלות תמונות לענן' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'נתונים לא תקינים' });
     log.error(err);
     res.status(500).json({ error: 'שגיאת שרת' });
   });
 
-  const server = http.createServer(app);
-  const io = new Server(server, { maxHttpBufferSize: 1e6, pingInterval: 10000, pingTimeout: 8000 });
-  const game = attachGame(io, { store, isAdmin: h => auth.isAdminCookieHeader(h) });
-
-  return { app, server, io, store, game };
+  return { app, server, io, store, game, auth };
 }
 
 if (require.main === module) {
@@ -106,7 +150,7 @@ if (require.main === module) {
     const PORT = process.env.PORT || 3000;
     server.listen(PORT, () => {
       console.log('השרת פועל על פורט ' + PORT);
-      if (!process.env.ADMIN_PASSWORD) console.log('אזהרה: לא הוגדרה סיסמת מנחה (ADMIN_PASSWORD) - כל אחד יכול לנהל');
+      if (!process.env.ADMIN_PASSWORD) console.log('אזהרה: לא הוגדרה סיסמת מנהל (ADMIN_PASSWORD)');
       if (store.warning) console.log('אזהרה: ' + store.warning);
     });
   }).catch(e => { console.error(e); process.exit(1); });

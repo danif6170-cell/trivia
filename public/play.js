@@ -66,7 +66,7 @@ socket.on('connect', () => {
 
 socket.on('question', q => {
   show('v-q');
-  $('q-num').textContent = 'שאלה ' + (q.index + 1) + ' מתוך ' + q.total;
+  $('q-num').textContent = (q.type === 'poll' ? '📊 סקר ' : 'שאלה ') + q.number + ' מתוך ' + q.count + (q.double ? ' · ⭐ ניקוד כפול' : '');
   $('q-text').textContent = q.text;
   const box = $('q-opts');
   box.innerHTML = '';
@@ -99,7 +99,23 @@ socket.on('answered', () => {
   $('res-sub').textContent = 'מחכים לשאר המשתתפים...';
 });
 
+socket.on('slide', s => {
+  clearInterval(timerInt);
+  show('v-res');
+  $('res-icon').textContent = '👀';
+  $('res-title').textContent = 'הסתכלו על המסך';
+  $('res-sub').textContent = s.text || '';
+});
+
 socket.on('result', r => {
+  if (r.poll) {
+    clearInterval(timerInt);
+    show('v-res');
+    $('res-icon').textContent = r.answered ? '🗳️' : '⌛';
+    $('res-title').textContent = r.answered ? 'תודה על ההצבעה!' : 'לא הספקתם להצביע';
+    $('res-sub').textContent = 'התוצאות מוצגות על המסך';
+    return;
+  }
   clearInterval(timerInt);
   show('v-res');
   if (!r.answered) {
