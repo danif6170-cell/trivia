@@ -145,6 +145,7 @@ function renderSettings() {
   if (![...sel.options].some(o => o.value === auto)) { const o = el('option', '', 'אחרי ' + auto + ' שניות של הצגת התשובה'); o.value = auto; sel.appendChild(o); }
   sel.value = auto;
   $('shuffle').checked = !!quiz.shuffle;
+  $('fixed-code').value = quiz.fixedCode || '';
   $('brand-color').value = quiz.color || '#1d2b53';
   $('logo-preview').classList.toggle('hidden', !quiz.logo);
   $('logo-remove').classList.toggle('hidden', !quiz.logo);
@@ -163,7 +164,7 @@ async function flushSave() {
   if (!dirty || !quiz) return true;
   dirty = false;
   setSaveState('saving');
-  const snapshot = { title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, color: quiz.color || '', logo: quiz.logo || '', questions: quiz.questions };
+  const snapshot = { title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '', questions: quiz.questions };
   const id = quiz.id;
   saving = api('PUT', '/api/quizzes/' + encodeURIComponent(id), snapshot)
     .then(() => {
@@ -188,8 +189,12 @@ function emptyQuestion(type = 'quiz') {
 }
 const TYPE_LABEL = { quiz: '❓ שאלה', poll: '📊 סקר', slide: '🖼️ שקופית' };
 
+// פריטים פתוחים לעריכה (השאר מוצגים כשורה מקוצרת)
+let openItems = new WeakSet();
+let dragFrom = null;
 function renderQuestions() {
   const box = $('q-list');
+  $('toggle-all').textContent = quiz.questions.length && quiz.questions.every(q => openItems.has(q)) ? 'סגירת הכול' : 'פתיחת הכול';
   box.innerHTML = '';
   $('q-count').textContent = quiz.questions.length ? '(' + quiz.questions.length + ')' : '';
   $('q-empty').classList.toggle('hidden', quiz.questions.length > 0);
@@ -216,13 +221,14 @@ function questionCard(q, qi, number) {
   const mk = (txt, cls, tip, fn) => { const b = el('button', cls + ' small', txt); b.type = 'button'; b.title = tip; b.onclick = fn; tools.appendChild(b); return b; };
   mk('⬆', 'secondary', 'הזזה למעלה', () => move(qi, -1)).disabled = qi === 0;
   mk('⬇', 'secondary', 'הזזה למטה', () => move(qi, 1)).disabled = qi === quiz.questions.length - 1;
-  mk('⧉', 'secondary', 'שכפול', () => { quiz.questions.splice(qi + 1, 0, structuredClone(q)); delete quiz.questions[qi + 1].ai; markDirty(); renderQuestions(); });
+  mk('⧉', 'secondary', 'שכפול', () => { const c = structuredClone(q); delete c.ai; openItems.add(c); quiz.questions.splice(qi + 1, 0, c); markDirty(); renderQuestions(); });
   mk('מחיקה', 'danger', 'מחיקת הפריט', () => {
     if (!confirm('למחוק את הפריט?')) return;
     quiz.questions.splice(qi, 1); markDirty(); renderQuestions();
   });
   head.append(title, tools);
   card.appendChild(head);
+  const body = el('div', 'q-body');
 
   const text = el(q.type === 'slide' ? 'textarea' : 'input');
   text.value = q.text; text.maxLength = 300;
@@ -270,8 +276,49 @@ function questionCard(q, qi, number) {
   // מדיה: תמונה וסרטון
   card.appendChild(mediaField(q, 'image', '🖼️ תמונה', touched));
   card.appendChild(mediaField(q, 'video', '🎬 סרטון (קישור YouTube / קובץ, או העלאה)', touched));
+
+  // כל מה שמתחת לכותרת עובר לגוף שנפתח ונסגר
+  while (head.nextSibling) body.appendChild(head.nextSibling);
+  card.appendChild(body);
+  const open = openItems.has(q);
+  card.classList.toggle('collapsed', !open);
+  // שורה מקוצרת: רק נוסח השאלה ופרטים בקצרה
+  const sum = el('span', 'q-sum');
+  const nOpts = q.options.filter(o => o.trim()).length;
+  sum.append(el('span', 'q-sum-text' + (q.text.trim() ? '' : ' muted'), q.text.trim() || '(ללא נוסח)'));
+  const meta = [];
+  if (q.type !== 'slide') meta.push(nOpts + ' תשובות');
+  meta.push(q.time + ' שנ׳');
+  if (q.double) meta.push('⭐');
+  if (q.image) meta.push('🖼️');
+  if (q.video) meta.push('🎬');
+  sum.append(el('span', 'q-sum-meta', meta.join(' · ')));
+  title.after(sum);
+  const handle = el('span', 'drag-handle', '⠿'); handle.title = 'גרירה לשינוי מיקום';
+  head.prepend(handle);
+  const toggle = () => { if (openItems.has(q)) openItems.delete(q); else openItems.add(q); renderQuestions(); };
+  head.addEventListener('click', e => { if (!e.target.closest('.tools')) toggle(); });
+  // גרירה לשינוי מיקום
+  head.draggable = true;
+  head.addEventListener('dragstart', e => { dragFrom = qi; card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(qi)); });
+  head.addEventListener('dragend', () => { card.classList.remove('dragging'); dragFrom = null; document.querySelectorAll('.drop-target').forEach(x => x.classList.remove('drop-target')); });
+  card.addEventListener('dragover', e => { if (dragFrom === null) return; e.preventDefault(); card.classList.add('drop-target'); });
+  card.addEventListener('dragleave', () => card.classList.remove('drop-target'));
+  card.addEventListener('drop', e => {
+    e.preventDefault();
+    if (dragFrom === null || dragFrom === qi) return;
+    const [item] = quiz.questions.splice(dragFrom, 1);
+    quiz.questions.splice(qi, 0, item);
+    dragFrom = null;
+    markDirty(); renderQuestions();
+  });
   return card;
 }
+$('toggle-all').onclick = () => {
+  const all = quiz.questions.every(q => openItems.has(q));
+  quiz.questions.forEach(q => (all ? openItems.delete(q) : openItems.add(q)));
+  renderQuestions();
+};
 
 function mediaField(q, kind, label, touched) {
   const wrap = el('div');
@@ -380,6 +427,12 @@ $('quiz-title').oninput = e => {
 };
 $('auto-advance').onchange = e => { quiz.autoAdvance = Number(e.target.value); markDirty(); };
 $('shuffle').onchange = e => { quiz.shuffle = e.target.checked; markDirty(); };
+$('fixed-code').oninput = e => {
+  const v = e.target.value.replace(/\D/g, '').slice(0, 4);
+  e.target.value = v;
+  if (v.length === 4 || v === '') { quiz.fixedCode = v; markDirty(); }
+};
+$('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.value) { toast('הקוד צריך להיות 4 ספרות'); e.target.value = quiz.fixedCode || ''; } };
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('logo-upload').onclick = () => $('logo-file').click();
 $('logo-file').onchange = async e => {
@@ -429,7 +482,9 @@ $('del-quiz').onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 function addItem(type) {
-  quiz.questions.push(emptyQuestion(type)); markDirty(); renderQuestions();
+  const q = emptyQuestion(type);
+  openItems.add(q);
+  quiz.questions.push(q); markDirty(); renderQuestions();
   const items = document.querySelectorAll('.q-item');
   const last = items[items.length - 1];
   last.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -784,6 +839,7 @@ $('start').onclick = async () => {
     if (res.error) {
       $('edit-err').textContent = res.error;
       if (res.index != null) {
+        if (quiz.questions[res.index]) { openItems.add(quiz.questions[res.index]); renderQuestions(); }
         const c = document.querySelector('.q-item[data-index="' + res.index + '"]');
         if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 2000); }
       }

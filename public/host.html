@@ -94,6 +94,7 @@
         </div>
       </div>
       <div class="row settings">
+        <div class="shrink"><label for="fixed-code">🔑 קוד קבוע למשחק</label><input id="fixed-code" inputmode="numeric" maxlength="4" placeholder="אקראי" style="width:120px;text-align:center;letter-spacing:4px" title="4 ספרות. אותו קוד בכל פעם (למשל להדפסה בהזמנות). ריק = קוד חדש בכל משחק"></div>
         <label class="check shrink"><input type="checkbox" id="shuffle"> 🔀 ערבוב סדר השאלות בכל משחק</label>
         <div class="shrink"><label for="brand-color">🎨 צבע המסך</label><input type="color" id="brand-color" value="#1d2b53"></div>
         <div>
@@ -112,6 +113,7 @@
   <div class="card">
     <div class="row" style="margin-bottom:10px">
       <h2 style="margin:0">פריטים <span class="muted" id="q-count"></span></h2>
+      <button class="shrink secondary small" id="toggle-all" type="button">פתיחת הכול</button>
       <button class="shrink ai-btn" id="ai-open">✨ יצירת שאלות ב-AI</button>
     </div>
     <div id="q-list"></div>

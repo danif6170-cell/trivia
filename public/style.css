@@ -205,3 +205,17 @@ table.report th { background: #f3f4f6; max-width: 220px; overflow: hidden; text-
 .overlay { background: #0b1024; }
 .nav-link { padding: 8px 9px; font-size: .95rem; }
 .nav-brand { font-size: 1.05rem; margin-left: 4px; }
+
+/* עורך: שורות מקוצרות וגרירה */
+.q-item .head { cursor: pointer; user-select: none; }
+.q-item.collapsed { padding: 10px 14px; margin-bottom: 8px; }
+.q-item.collapsed .q-body { display: none; }
+.q-item .head > span:first-of-type { white-space: nowrap; }
+.q-sum { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: baseline; margin: 0 10px; }
+.q-sum-text { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-sum-meta { color: var(--muted); font-size: .85rem; white-space: nowrap; font-weight: 400; }
+.q-item:not(.collapsed) .q-sum { display: none; }
+.drag-handle { cursor: grab; color: #9ca3af; font-size: 1.3rem; padding: 0 4px; }
+.q-item.dragging { opacity: .4; }
+.q-item.drop-target { border-color: var(--accent); box-shadow: 0 0 0 3px #ffe8a3; }
+@media (max-width: 700px) { .q-sum-meta { display: none; } }

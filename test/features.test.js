@@ -199,3 +199,30 @@ test('several games run at the same time, isolated from each other (browser + ph
     assert.equal(ctx.game.rooms.get(g1.code).players.size, 1);
   } finally { await ctx.close(); }
 });
+
+test('fixed game code: same code every time, reused after the game, blocked while another user holds it', async () => {
+  const ctx = await start();
+  try {
+    const q = (await ctx.http('POST', '/api/quizzes', { title: 'קבוע', fixedCode: '2580', questions: [{ text: 'ש', options: ['א', 'ב'] }] })).body;
+    assert.equal(q.fixedCode, '2580');
+    assert.equal((await ctx.http('POST', '/api/quizzes', { title: 'x', fixedCode: '12a4', questions: [] })).body.fixedCode, '', 'invalid code ignored');
+    const host = await connect(ctx, ctx.cookie);
+    let r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h1' });
+    assert.equal(r.code, '2580');
+    // אותו בעלים פותח שוב - המשחק הקודם נסגר והקוד עובר למשחק החדש
+    const [p] = await players(ctx, '2580', 1);
+    const ended = once(p, 'ended');
+    r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h2' });
+    assert.equal(r.code, '2580');
+    await ended;
+    // משתמש אחר עם אותו קוד - חסום כל עוד המשחק פעיל
+    const su = await fetch(ctx.url + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'b@x.co', password: 'secret1', name: 'b' }) });
+    const other = su.headers.get('set-cookie').split(';')[0];
+    const q2 = await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: other }, body: JSON.stringify({ title: 'אחר', fixedCode: '2580', questions: [{ text: 'ש', options: ['א', 'ב'] }] }) }).then(x => x.json());
+    const h2 = await connect(ctx, other);
+    assert.match((await emit(h2, 'host:create', { quizId: q2.id, hostKey: 'z' })).error, /תפוס/);
+    // אחרי שהמשחק מסתיים - הקוד מתפנה
+    const e = once(host, 'ended'); host.emit('host:end'); await e;
+    assert.equal((await emit(h2, 'host:create', { quizId: q2.id, hostKey: 'z' })).code, '2580');
+  } finally { await ctx.close(); }
+});
