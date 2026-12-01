@@ -213,3 +213,12 @@ test('phone: optional secret key, late joiner mid-question, status exposes the n
     assert.equal(st.phone, '079-1234567');
   } finally { await ctx.close(); }
 });
+
+test('voice: recorded files up to 017 by default, newer prompts in computer voice', () => {
+  const { voice } = require('../lib/phone');
+  const mixed = voice(['answer', { n: 3 }, 'numberAnswer'], { all: false, upto: 17 });
+  assert.match(mixed, /^f-000\.n-3\.t-הקישו את המספר ובסיום סולמית$/);
+  assert.equal(voice(['numberAnswer'], { all: false, upto: 23 }), 'f-018');
+  assert.match(voice(['answer'], { all: true }), /^t-/);
+  assert.equal(voice(['numberAnswer'], false), 'f-018');
+});
