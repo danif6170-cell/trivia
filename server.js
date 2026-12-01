@@ -111,9 +111,32 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   }));
 
   // ניהול משתמשים (מנהל בלבד)
-  api.get('/users', auth.adminOnly, wrap(async (req, res) => res.json(await store.listUsers())));
+  api.get('/users', auth.adminOnly, wrap(async (req, res) => {
+    const live = game.admin.live();
+    const users = await store.listUsers();
+    const list = [{ id: 'admin', name: 'מנהל המערכת', email: 'admin', role: 'admin', createdAt: 0 }, ...users]
+      .map(u => ({ ...u, live: live[u.id] || { online: false, connections: 0 } }));
+    res.json(list);
+  }));
+  // ניתוק משתמש מכל המכשירים (ואופציונלית סגירת המשחקים שלו)
+  api.post('/users/:id/kick', auth.adminOnly, wrap(async (req, res) => {
+    const id = req.params.id;
+    if (id === req.user.id) return res.status(400).json({ error: 'אי אפשר לנתק את עצמך' });
+    if (id !== 'admin') {
+      const u = await store.getUser(id);
+      if (!u) return res.status(404).json({ error: 'המשתמש לא נמצא' });
+      u.pwVersion = (u.pwVersion || 0) + 1; u.updatedAt = Date.now();
+      await store.putUser(u);
+    } else return res.status(400).json({ error: 'את מנהל המערכת מנתקים בהחלפת ADMIN_PASSWORD' });
+    const games = req.body && req.body.closeGames ? game.admin.closeGames(id) : 0;
+    res.json({ ok: true, connections: game.admin.kick(id), games });
+  }));
+  api.post('/users/:id/close-games', auth.adminOnly, wrap(async (req, res) => res.json({ ok: true, games: game.admin.closeGames(req.params.id) })));
   api.post('/users', auth.adminOnly, wrap((req, res) => auth.adminCreate(req, res)));
-  api.put('/users/:id', auth.adminOnly, wrap((req, res) => auth.adminUpdate(req, res)));
+  api.put('/users/:id', auth.adminOnly, wrap(async (req, res) => {
+    await auth.adminUpdate(req, res);
+    if (req.body && req.body.disabled === true) game.admin.kick(req.params.id); // השבתה מנתקת מיד
+  }));
 
   // תמונות וסרטונים בענן
   attachMedia(api, { store, env, fetchImpl, log });

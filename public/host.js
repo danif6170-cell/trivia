@@ -977,24 +977,67 @@ $('ct-form').onsubmit = async e => {
 };
 
 // ---------- ניהול משתמשים (מנהל) ----------
+// ---------- משתמשים: מי מחובר עכשיו, ניתוק, משחקים פעילים ----------
+let usersTimer = null;
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עכשיו' : m < 60 ? 'לפני ' + m + ' דק׳' : 'לפני ' + Math.round(m / 60) + ' שע׳'; };
+const device = a => /iphone|android.*mobile/i.test(a) ? '📱' : /ipad|tablet|android/i.test(a) ? '📲' : '💻';
 async function loadUsers() {
-  const t = $('users-table'); t.innerHTML = '';
+  clearTimeout(usersTimer);
   let users = [];
   try { users = await api('GET', '/api/users'); } catch (e) { toast(e.message); return; }
-  t.innerHTML = '<tr><th>שם</th><th>אימייל</th><th>נרשם</th><th>מצב</th><th></th></tr>';
+  const online = users.filter(u => u.live.online).length;
+  const games = users.reduce((n, u) => n + ((u.live.games || []).length), 0);
+  $('users-summary').textContent = '🟢 ' + online + ' מחוברים עכשיו · 🎮 ' + games + ' משחקים פעילים · ' + users.length + ' משתמשים';
+  const t = $('users-table'); t.innerHTML = '';
+  t.innerHTML = '<tr><th>מצב</th><th>שם</th><th>אימייל</th><th>משחקים פעילים</th><th>נרשם</th><th></th></tr>';
+  users.sort((a, b) => (b.live.online - a.live.online) || ((b.live.games || []).length - (a.live.games || []).length));
   for (const u of users) {
-    const tr = el('tr');
-    tr.append(el('td', '', u.name || ''), el('td', '', u.email), el('td', '', new Date(u.createdAt).toLocaleDateString('he-IL')), el('td', '', u.disabled ? '⛔ מושבת' : '✓ פעיל'));
-    const act = el('td');
-    const tog = el('button', 'small ' + (u.disabled ? '' : 'danger'), u.disabled ? 'הפעלה' : 'השבתה');
-    tog.onclick = async () => { try { await api('PUT', '/api/users/' + u.id, { disabled: !u.disabled }); loadUsers(); } catch (e) { toast(e.message); } };
-    const pw = el('button', 'secondary small', 'סיסמה חדשה'); pw.style.marginRight = '6px';
-    pw.onclick = async () => {
-      const p = prompt('סיסמה חדשה ל-' + u.email + ' (לפחות 6 תווים):'); if (!p) return;
-      try { await api('PUT', '/api/users/' + u.id, { password: p }); toast('הסיסמה עודכנה'); } catch (e) { toast(e.message); }
-    };
-    act.append(tog, pw); tr.appendChild(act); t.appendChild(tr);
+    const L = u.live, tr = el('tr', L.online ? 'is-online' : '');
+    const st = el('td');
+    if (L.online) {
+      st.append(el('span', 'dot-online', ''), document.createTextNode(' מחובר'));
+      const d = el('div', 'muted small-txt', L.devices.map(x => device(x.agent)).join(' ') + ' · נכנס ' + ago(L.since));
+      d.title = L.devices.map(x => (x.ip || '') + ' · ' + x.agent).join('\n');
+      st.appendChild(d);
+    } else st.append(el('span', 'dot-offline', ''), document.createTextNode(u.disabled ? ' ⛔ מושבת' : ' לא מחובר'));
+    const gm = el('td');
+    for (const g of L.games || []) gm.appendChild(el('div', 'game-pill', '🎮 ' + g.title + ' · ' + g.code + ' · ' + g.players + ' משתתפים'));
+    if (!(L.games || []).length) gm.textContent = '-';
+    tr.append(st, el('td', '', u.name || ''), el('td', '', u.email), gm, el('td', '', u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : ''));
+    const td = el('td', 'acts'), act = el('div', 'acts-in'); td.appendChild(act);
+    const mine = status.user && status.user.id === u.id;
+    if (u.id !== 'admin' && !mine) {
+      const kick = el('button', 'small danger', '⏏ ניתוק');
+      kick.title = 'ניתוק מכל המכשירים. יצטרך להיכנס מחדש עם הסיסמה';
+      kick.onclick = async () => {
+        const g = (L.games || []).length;
+        if (!confirm('לנתק את ' + (u.name || u.email) + ' מכל המכשירים?' + (g ? '\n(המשחקים הפעילים שלו ימשיכו לרוץ. אפשר לסגור אותם בנפרד)' : ''))) return;
+        try { const r = await api('POST', '/api/users/' + u.id + '/kick', {}); toast('נותק (' + r.connections + ' חיבורים)'); loadUsers(); } catch (e) { toast(e.message); }
+      };
+      act.appendChild(kick);
+    }
+    if ((L.games || []).length && !mine) {
+      const cg = el('button', 'small secondary', '⏹ סגירת משחקים');
+      cg.onclick = async () => {
+        if (!confirm('לסגור את ' + L.games.length + ' המשחקים הפעילים של ' + (u.name || u.email) + '? התוצאות יישמרו בהיסטוריה.')) return;
+        try { const r = await api('POST', '/api/users/' + u.id + '/close-games', {}); toast('נסגרו ' + r.games + ' משחקים'); loadUsers(); } catch (e) { toast(e.message); }
+      };
+      act.appendChild(cg);
+    }
+    if (u.id !== 'admin') {
+      const tog = el('button', 'small ' + (u.disabled ? '' : 'secondary'), u.disabled ? 'הפעלה' : 'השבתה');
+      tog.onclick = async () => { try { await api('PUT', '/api/users/' + u.id, { disabled: !u.disabled }); loadUsers(); } catch (e) { toast(e.message); } };
+      const pw = el('button', 'secondary small', 'סיסמה חדשה');
+      pw.onclick = async () => {
+        const p = prompt('סיסמה חדשה ל-' + u.email + ' (לפחות 6 תווים):'); if (!p) return;
+        try { await api('PUT', '/api/users/' + u.id, { password: p }); toast('הסיסמה עודכנה'); } catch (e) { toast(e.message); }
+      };
+      act.append(tog, pw);
+    }
+    tr.appendChild(td); t.appendChild(tr);
   }
+  // רענון אוטומטי כל 5 שניות כל עוד המסך פתוח
+  usersTimer = setTimeout(() => { if (view === 'v-users') loadUsers(); }, 5000);
 }
 $('user-form').onsubmit = async e => {
   e.preventDefault();
@@ -1131,6 +1174,9 @@ function connectSocket() {
   socket.on('auto', a => onAuto(a));
   socket.on('ended', onEnded);
   socket.on('pause', p => showPause(p.on, p.message));
+  // ניתוק על ידי מנהל המערכת / סגירת המשחק
+  socket.on('force-logout', () => { game = null; sessionStorage.removeItem('trivia-game'); toast('נותקת על ידי מנהל המערכת. יש להיכנס מחדש', 8000); setTimeout(() => location.reload(), 2500); });
+  socket.on('force-closed', () => { if (game) { backToEditor(); toast('המשחק נסגר על ידי מנהל המערכת', 6000); } });
 }
 
 $('start').onclick = async () => {

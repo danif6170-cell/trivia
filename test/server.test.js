@@ -122,7 +122,7 @@ test('accounts: signup, login, each user sees only their own quizzes, games and 
     assert.equal((await http(ctx, 'GET', '/api/users', undefined, a)).status, 403);
     const admin = await login(ctx);
     const users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
-    assert.deepEqual(users.map(u => u.email).sort(), ['dan@example.com', 'moshe@example.com']);
+    assert.deepEqual(users.filter(u => u.id !== 'admin').map(u => u.email).sort(), ['dan@example.com', 'moshe@example.com']);
     assert.ok(users.every(u => !('passHash' in u)), 'password hashes never leave the server');
     // מנהל רואה ומפעיל חידון של משתמש
     assert.equal((await http(ctx, 'GET', '/api/quizzes/' + qa.id, undefined, admin)).status, 200);
@@ -507,5 +507,37 @@ test('auto-advance: manual "next" during countdown does not cause a double skip;
     h2.emit('host:next');                     // ידני לפני סיום הספירה
     await sleep(3600);                         // הטיימר הישן היה אמור להיגמר כאן
     assert.deepEqual(indexes, [1], 'only one advance');
+  } finally { await ctx.close(); }
+});
+
+test('admin: see who is connected right now and disconnect a user (optionally closing their games)', async () => {
+  const ctx = await start();
+  try {
+    const a = await signup(ctx, 'yossi@example.com', 'secret1', 'יוסי');
+    const admin = await login(ctx);
+    const ha = await connect(ctx, a);
+    const q = (await http(ctx, 'POST', '/api/quizzes', { title: 'של יוסי', questions: [Q('ש')] }, a)).body;
+    const g = await emit(ha, 'host:create', { quizId: q.id, hostKey: 'k1' });
+    assert.ok(g.code);
+    await new Promise(r => setTimeout(r, 200));
+    let users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
+    let y = users.find(u => u.email === 'yossi@example.com');
+    assert.equal(y.live.online, true); assert.equal(y.live.connections, 1);
+    assert.equal(y.live.games.length, 1); assert.equal(y.live.games[0].code, g.code);
+    assert.ok(!('passHash' in y));
+    // רק מנהל
+    assert.equal((await http(ctx, 'POST', '/api/users/' + y.id + '/kick', {}, a)).status, 403);
+    // ניתוק + סגירת המשחקים
+    const forced = new Promise(r => ha.once('force-logout', () => r(true)));
+    const k = await http(ctx, 'POST', '/api/users/' + y.id + '/kick', { closeGames: true }, admin);
+    assert.equal(k.status, 200); assert.equal(k.body.games, 1); assert.equal(k.body.connections, 1);
+    assert.equal(await forced, true);
+    assert.equal((await http(ctx, 'GET', '/api/quizzes', undefined, a)).status, 401, 'old cookie no longer works');
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'yossi@example.com', password: 'secret1' })).status, 200, 'can log in again');
+    await new Promise(r => setTimeout(r, 500));
+    users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
+    y = users.find(u => u.email === 'yossi@example.com');
+    assert.equal(y.live.online, false); assert.equal((y.live.games || []).length, 0);
+    assert.equal((await http(ctx, 'POST', '/api/users/admin/kick', {}, admin)).status, 400, 'cannot kick yourself');
   } finally { await ctx.close(); }
 });

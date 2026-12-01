@@ -494,3 +494,15 @@ body.has-team .phone { border-top: 8px solid var(--team); }
 .tc-best { margin-top: 8px; font-size: .9rem; font-weight: 600; }
 table.heat td.heat-cell { text-align: center; font-weight: 700; color: #1f2937; }
 #report-teams .tdot { margin-right: 0; }
+
+/* ===== משתמשים מחוברים ===== */
+.users-summary { font-size: 1.1rem; font-weight: 700; margin: -4px 0 14px; color: #dbe3ff; }
+.dot-online, .dot-offline { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; }
+.dot-online { background: #22c55e; box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: ping 1.8s infinite; }
+.dot-offline { background: #cbd5e1; }
+@keyframes ping { 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+tr.is-online td:first-child { font-weight: 700; color: #15803d; }
+.small-txt { font-size: .8rem; font-weight: 400; }
+.game-pill { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 2px 10px; font-size: .85rem; margin: 2px 0; }
+td.acts { white-space: normal; }
+.acts-in { display: flex; gap: 6px; flex-wrap: wrap; }
