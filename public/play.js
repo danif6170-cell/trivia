@@ -145,7 +145,10 @@ socket.on('question', q => {
   });
   const end = Date.now() + q.remainingMs;
   clearInterval(timerInt);
-  const tick = () => { $('q-time').textContent = '⏱ ' + Math.max(0, Math.ceil((end - Date.now()) / 1000)); };
+  const tick = () => {
+    $('q-time').textContent = '⏱ ' + Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    document.body.style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
+  };
   tick();
   timerInt = setInterval(tick, 250);
 });

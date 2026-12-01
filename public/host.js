@@ -1189,6 +1189,7 @@ function onQuestion(q) {
   const tick = () => {
     const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
     $('q-timer').textContent = s;
+    $('q-timer').style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
     $('q-timer').classList.toggle('low', s <= 5);
   };
   let lastS = null;
