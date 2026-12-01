@@ -174,7 +174,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, teamTheme: quiz.teamTheme || 'colors', teamCustom: quiz.teamCustom || [], streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -497,40 +497,49 @@ $('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.valu
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
-$('team-theme').onchange = e => { quiz.teamTheme = e.target.value; renderTeamTheme(); markDirty(); };
-// נושא שמות הקבוצות: תצוגה מקדימה, ושדות לשמות משלך
-function renderTeamTheme() {
-  const themes = status.teamThemes || {};
-  const sel = $('team-theme');
-  if (!sel.options.length) {
-    for (const [k, v] of Object.entries(themes)) { const o = el('option', '', v.label); o.value = k; sel.appendChild(o); }
-    const o = el('option', '', '✏️ שמות משלי'); o.value = 'custom'; sel.appendChild(o);
-  }
-  const n = Number(quiz.teams) || 0, theme = quiz.teamTheme || 'colors';
-  sel.value = theme;
-  $('team-theme-box').classList.toggle('hidden', !n);
-  $('team-preview-box').classList.toggle('hidden', !n);
-  const box = $('team-preview'); box.innerHTML = '';
-  const colors = (themes.colors && themes.colors.teams) || [];
-  const base = theme === 'custom' ? colors : ((themes[theme] || themes.colors || {}).teams || []);
-  quiz.teamCustom = quiz.teamCustom || [];
-  for (let i = 0; i < n; i++) {
-    const own = theme === 'custom' && (quiz.teamCustom[i] || '').trim();
-    const [icon, name] = own ? [(colors[i] || [''])[0], own] : (base[i] || ['', '']);
-    box.appendChild(el('span', 'team-chip t' + i, icon + ' ' + name));
-  }
-  const cu = $('team-custom');
-  cu.classList.toggle('hidden', theme !== 'custom' || !n);
-  if (theme === 'custom' && n && cu.children.length !== n) {
-    cu.innerHTML = '';
-    for (let i = 0; i < n; i++) {
-      const inp = el('input'); inp.maxLength = 20; inp.value = quiz.teamCustom[i] || '';
-      inp.placeholder = 'שם קבוצה ' + (i + 1) + ' (ריק = ' + ((colors[i] || ['', ''])[1]) + ')';
-      inp.oninput = () => { quiz.teamCustom[i] = inp.value; markDirty(); const c = $('team-preview').children[i]; if (c) c.textContent = (colors[i] || [''])[0] + ' ' + (inp.value.trim() || (colors[i] || ['', ''])[1]); };
-      cu.appendChild(inp);
-    }
-  }
+// ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
+const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
+  ['#ec4899', 'הוורודים'], ['#0ea5e9', 'התכולים'], ['#8d5a3b', 'החומים'], ['#334155', 'השחורים'], ['#14b8a6', 'הטורקיזים'], ['#94a3b8', 'האפורים']];
+const colorName = c => (TEAM_COLORS.find(x => x[0] === c) || [, 'קבוצה'])[1];
+function teamListOf(q) {
+  const l = Array.isArray(q.teamList) ? q.teamList : [];
+  q.teamList = TEAM_COLORS.map((c, i) => ({ color: (l[i] && l[i].color) || c[0], name: (l[i] && l[i].name) || '' }));
+  return q.teamList;
 }
+function renderTeamTheme() {
+  const n = Number(quiz.teams) || 0;
+  $('team-editor').classList.toggle('hidden', !n);
+  const fill = $('team-fill');
+  if (fill.options.length === 1) for (const [k, v] of Object.entries(status.teamThemes || {})) { const o = el('option', '', v.label); o.value = k; fill.appendChild(o); }
+  const list = teamListOf(quiz);
+  const box = $('team-rows'); box.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const t = list[i];
+    const row = el('div', 'team-edit'); row.style.setProperty('--tc', t.color);
+    const num = el('span', 'team-num', String(i + 1));
+    const sw = el('div', 'swatches');
+    for (const [c, nm] of TEAM_COLORS) {
+      const b = el('button', 'swatch' + (c === t.color ? ' sel' : '')); b.type = 'button'; b.title = nm; b.style.background = c;
+      b.onclick = () => { t.color = c; markDirty(); renderTeamTheme(); };
+      sw.appendChild(b);
+    }
+    const inp = el('input'); inp.maxLength = 20; inp.value = t.name; inp.placeholder = colorName(t.color);
+    inp.oninput = () => { t.name = inp.value; markDirty(); };
+    const rm = el('button', 'danger small shrink', '✕'); rm.type = 'button'; rm.title = 'הסרת הקבוצה';
+    rm.disabled = n <= 2;
+    rm.onclick = () => { list.splice(i, 1); quiz.teams = n - 1; $('teams').value = String(quiz.teams); markDirty(); renderTeamTheme(); };
+    row.append(num, inp, sw, rm);
+    box.appendChild(row);
+  }
+  $('team-add').disabled = n >= 12;
+}
+$('team-add').onclick = () => { quiz.teams = Math.min(12, (Number(quiz.teams) || 0) + 1); $('teams').value = String(quiz.teams); markDirty(); renderTeamTheme(); };
+$('team-fill').onchange = e => {
+  const th = (status.teamThemes || {})[e.target.value]; e.target.value = '';
+  if (!th) return;
+  teamListOf(quiz).forEach((t, i) => { t.name = th.names[i] || ''; });
+  markDirty(); renderTeamTheme();
+};
 for (const k of ['streak', 'elimination', 'sounds']) $(k).onchange = e => { quiz[k] = e.target.checked; markDirty(); };
 $('logo-upload').onclick = () => $('logo-file').click();
 $('logo-file').onchange = async e => {
@@ -816,32 +825,76 @@ async function openReport(id) {
   const r = g.results;
   $('report-title').textContent = '📊 ' + g.title;
   $('report-meta').textContent = new Date(g.startedAt || g.updatedAt).toLocaleString('he-IL') + ' · ' + g.players + ' משתתפים · ' + g.played + ' שאלות';
+  renderTeamReport(r);
   const t = $('report-table'); t.innerHTML = '';
   const head = el('tr');
-  head.append(el('th', '', 'מקום'), el('th', '', 'שם'), el('th', '', 'ניקוד'), el('th', '', 'נכונות'));
+  head.append(el('th', '', 'מקום'), el('th', '', 'שם'));
+  if (r.teamStats) head.append(el('th', '', 'קבוצה'));
+  head.append(el('th', '', 'ניקוד'), el('th', '', 'נכונות'));
   r.questions.forEach((q, i) => { const th = el('th', '', (i + 1) + '. ' + q.text); th.title = q.text; head.appendChild(th); });
   t.appendChild(head);
   for (const p of r.players) {
     const tr = el('tr');
-    tr.append(el('td', '', p.rank), el('td', '', (p.phone ? '📞 ' : '') + p.name), el('td', '', p.score), el('td', '', p.answers.filter(a => a === 'right').length));
-    p.answers.forEach(a => tr.appendChild(el('td', 'ans-' + (a.startsWith('poll:') ? 'poll' : a), answerMark(a))));
+    tr.append(el('td', '', p.rank), el('td', '', (p.phone ? '📞 ' : '') + p.name));
+    if (r.teamStats) { const ts = r.teamStats.find(x => x.name === p.team); const td = el('td'); const d = el('span', 'tdot', p.team || ''); if (ts) d.style.setProperty('--tc', ts.color); td.appendChild(d); tr.appendChild(td); }
+    tr.append(el('td', '', p.score), el('td', '', p.answers.filter(a => a.startsWith('right')).length));
+    p.answers.forEach(a => tr.appendChild(el('td', 'ans-' + (a.startsWith('poll:') ? 'poll' : a.split(':')[0]), answerMark(a))));
     t.appendChild(tr);
   }
   show('v-report');
 }
-const answerMark = a => a.startsWith('poll:') ? a.slice(5) : ({ right: '✓', wrong: '✗', none: '-', skip: '' })[a];
+// פילוח לפי קבוצות: כרטיס לכל קבוצה וטבלת הצלחה לפי שאלה
+function renderTeamReport(r) {
+  const ts = r.teamStats;
+  $('report-teams').classList.toggle('hidden', !ts);
+  if (!ts) return;
+  const cards = $('report-team-cards'); cards.innerHTML = '';
+  for (const t of ts) {
+    const c = el('div', 'team-card'); c.style.setProperty('--tc', t.color);
+    c.append(el('div', 'tc-head', (t.rank === 1 ? '👑 ' : t.rank + '. ') + t.name),
+      el('div', 'tc-big', t.score), el('div', 'tc-sub', 'ממוצע נקודות'));
+    const grid = el('div', 'tc-grid');
+    for (const [label, v] of [['משתתפים', t.members], ['תשובות נכונות', t.correctPct + '%'], ['ענו', t.answeredPct + '%'], ['סה"כ נקודות', t.total]]) {
+      const x = el('div'); x.append(el('b', '', v), el('span', '', label)); grid.appendChild(x);
+    }
+    c.appendChild(grid);
+    if (t.best) c.appendChild(el('div', 'tc-best', '⭐ המצטיין: ' + t.best.name + ' (' + t.best.score + ')'));
+    cards.appendChild(c);
+  }
+  const tb = $('report-team-q'); tb.innerHTML = '';
+  const cols = r.questions.map((q, i) => ({ q, i })).filter(x => ts.some(t => t.perQuestion[x.i] !== null));
+  const head = el('tr'); head.appendChild(el('th', '', 'קבוצה'));
+  cols.forEach(({ q, i }) => { const th = el('th', '', (i + 1) + '. ' + q.text); th.title = q.text; head.appendChild(th); });
+  tb.appendChild(head);
+  for (const t of ts) {
+    const tr = el('tr'); const name = el('td'); const d = el('span', 'tdot', t.name); d.style.setProperty('--tc', t.color); name.appendChild(d); tr.appendChild(name);
+    cols.forEach(({ i }) => {
+      const v = t.perQuestion[i]; const td = el('td', 'heat-cell', v === null ? '—' : v + '%');
+      if (v !== null) td.style.background = 'hsl(' + Math.round(v * 1.2) + ' 70% ' + (92 - v * 0.2) + '%)';
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  }
+}
+const answerMark = a => a.startsWith('poll:') ? a.slice(5) : /^(right|wrong):/.test(a) ? (a.startsWith('right') ? '✓ ' : '✗ ') + a.split(':')[1] : ({ right: '✓', wrong: '✗', none: '-', skip: '' })[a];
 $('report-back').onclick = () => { loadHistory(); show('v-history'); };
 $('report-csv').onclick = () => currentReport && downloadCsv(currentReport.results, currentReport.startedAt);
 $('report-cert').onclick = () => currentReport && printCertificates(currentReport.results.players, currentReport.title, null, null, currentReport.startedAt);
 
 function downloadCsv(r, when) {
   const esc = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  const mark = a => a.startsWith('poll:') ? a.slice(5) : ({ right: '✓', wrong: '✗', none: 'לא ענה', skip: '' })[a];
-  const rows = [['מקום', 'שם', 'טלפון/דפדפן', 'ניקוד', 'תשובות נכונות', ...r.questions.map((q, i) => (i + 1) + '. ' + (q.type === 'poll' ? '[סקר] ' : '') + q.text)]];
-  for (const p of r.players) rows.push([p.rank, p.name, p.phone ? 'טלפון' : 'דפדפן', p.score, p.answers.filter(a => a === 'right').length, ...p.answers.map(mark)]);
+  const mark = a => a.startsWith('poll:') ? a.slice(5) : /^(right|wrong):/.test(a) ? (a.startsWith('right') ? '✓ ' : '✗ ') + a.split(':')[1] : ({ right: '✓', wrong: '✗', none: 'לא ענה', skip: '' })[a];
+  const T = !!r.teamStats, pad = T ? [''] : [];
+  const rows = [['מקום', 'שם', ...(T ? ['קבוצה'] : []), 'טלפון/דפדפן', 'ניקוד', 'תשובות נכונות', ...r.questions.map((q, i) => (i + 1) + '. ' + (q.type === 'poll' ? '[סקר] ' : '') + q.text)]];
+  for (const p of r.players) rows.push([p.rank, p.name, ...(T ? [p.team || ''] : []), p.phone ? 'טלפון' : 'דפדפן', p.score, p.answers.filter(a => a.startsWith('right')).length, ...p.answers.map(mark)]);
+  if (r.teamStats) {
+    rows.push([]); rows.push(['פילוח לפי קבוצות']);
+    rows.push(['מקום', 'קבוצה', 'משתתפים', 'ממוצע נקודות', 'סה"כ נקודות', '% תשובות נכונות', '% מענה', 'המצטיין', ...r.questions.map((q, i) => (i + 1) + '. ' + q.text)]);
+    for (const t of r.teamStats) rows.push([t.rank, t.name, t.members, t.score, t.total, t.correctPct + '%', t.answeredPct + '%', t.best ? t.best.name + ' (' + t.best.score + ')' : '', ...t.perQuestion.map(v => v === null ? '' : v + '%')]);
+  }
   rows.push([]);
-  rows.push(['', '', '', '', 'התשובה הנכונה:', ...r.questions.map(q => q.type === 'poll' ? 'סקר' : q.correct)]);
-  rows.push(['', '', '', '', 'הצבעות/תשובות:', ...r.questions.map(q => q.options.map((o, i) => o.trim() ? o + ': ' + (q.counts ? q.counts[i] : '') : '').filter(Boolean).join(' | '))]);
+  rows.push(['', '', ...pad, '', '', 'התשובה הנכונה:', ...r.questions.map(q => q.type === 'poll' ? 'סקר' : q.correct)]);
+  rows.push(['', '', ...pad, '', '', 'הצבעות/תשובות:', ...r.questions.map(q => q.options.map((o, i) => o.trim() ? o + ': ' + (q.counts ? q.counts[i] : '') : '').filter(Boolean).join(' | '))]);
   const csv = '﻿' + rows.map(row => row.map(esc).join(',')).join('\r\n');
   const date = new Date(when || Date.now()).toISOString().slice(0, 10);
   download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), safeName(r.title) + ' - תוצאות ' + date + '.csv');
@@ -1010,12 +1063,14 @@ function confetti(ms = 4000) {
   frame();
 }
 
+// צבע קבוצה (משתנה CSS --tc)
+function tcol(node, i, color) { const c = color || (gameSettings.teamColors || [])[i]; if (c) node.style.setProperty('--tc', c); return node; }
 // שורה בטבלת מובילים: אימוג'י, חץ עלייה/ירידה, רצף, הודח
 function boardRow(p, i, cls) {
   const li = el('li', (cls || '') + (p.out ? ' out' : ''));
   const medal = ['🥇', '🥈', '🥉'][i];
   const nm = el('span', 'bname', (medal && cls === 'top3' ? medal + ' ' : (i + 1) + '. ') + (p.emoji ? p.emoji + ' ' : '') + p.name);
-  if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(el('span', 'tdot t' + p.team, ((gameSettings.teamIcons || [])[p.team] || '') + ' ' + (gameSettings.teamNames[p.team] || '')));
+  if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(tcol(el('span', 'tdot', gameSettings.teamNames[p.team] || ''), p.team));
   if (p.streak) nm.appendChild(el('span', 'streak', '🔥' + p.streak));
   if (p.out) nm.appendChild(el('span', 'outtag', 'הודח'));
   const right = el('span', 'bscore');
@@ -1031,8 +1086,8 @@ function renderTeams(box, teams) {
   const max = Math.max(1, ...teams.map(t => t.score));
   teams.forEach((t, i) => {
     const row = el('div', 'team-row');
-    row.append(el('span', 'tname', (i === 0 ? '👑 ' : '') + (t.icon ? t.icon + ' ' : '') + t.name + ' (' + t.members + ')'));
-    const bar = el('div', 'tbar'); const fill = el('div', 'tfill t' + t.index); fill.style.width = Math.max(3, 100 * t.score / max) + '%'; bar.appendChild(fill);
+    row.append(el('span', 'tname', (i === 0 ? '👑 ' : '') + t.name + ' (' + t.members + ')'));
+    const bar = el('div', 'tbar'); const fill = tcol(el('div', 'tfill'), t.index, t.color); fill.style.width = Math.max(3, 100 * t.score / max) + '%'; bar.appendChild(fill);
     row.append(bar, el('span', 'tscore', t.score));
     box.appendChild(row);
   });
@@ -1127,8 +1182,9 @@ function renderPlayers(players) {
   // ברשימה ארוכה מציגים את האחרונים שהצטרפו
   const shown = players.length > 150 ? players.slice(-150) : players;
   for (const p of shown) {
-    const c = el('button', 'chip' + (p.online ? '' : ' off') + (p.team !== undefined ? ' tb t' + p.team : ''), (p.emoji ? p.emoji + ' ' : p.phone ? '📞 ' : '') + p.name);
+    const c = el('button', 'chip' + (p.online ? '' : ' off') + (p.team !== undefined ? ' tb' : ''), (p.emoji ? p.emoji + ' ' : p.phone ? '📞 ' : '') + p.name);
     c.type = 'button'; c.title = 'הוצאה מהמשחק';
+    if (p.team !== undefined) tcol(c, p.team);
     c.onclick = () => { if (confirm('להוציא את ' + p.name + ' מהמשחק?')) socket.emit('host:kick', { name: p.name }); };
     box.appendChild(c);
   }
@@ -1137,7 +1193,7 @@ function renderPlayers(players) {
   tc.classList.toggle('hidden', !gameSettings.teams);
   tc.innerHTML = '';
   if (gameSettings.teams) (gameSettings.teamNames || []).forEach((n, i) => {
-    const d = el('div', 'team-col t' + i); d.append(el('b', '', ((gameSettings.teamIcons || [])[i] || '') + ' ' + n), el('span', '', players.filter(p => p.team === i).length + ' משתתפים'));
+    const d = tcol(el('div', 'team-col'), i); d.append(el('b', '', n), el('span', '', players.filter(p => p.team === i).length + ' משתתפים'));
     tc.appendChild(d);
   });
 }
@@ -1146,6 +1202,7 @@ function backToEditor() {
   game = null; sessionStorage.removeItem('trivia-game');
   clearInterval(timerInt); clearInterval(autoInt);
   showPause(false); $('draw-overlay').classList.add('hidden');
+  cancelAnimationFrame(confettiRaf); $('confetti').classList.remove('on');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   show('v-edit');
 }
@@ -1327,7 +1384,7 @@ function onEnded(r) {
   applyBrand(lastBrand);
   showPause(false);
   $('end-teams-box').classList.toggle('hidden', !r.teams);
-  if (r.teams) { renderTeams($('end-teams'), r.teams); $('end-team-win').textContent = r.teams[0] ? (r.teams[0].icon ? r.teams[0].icon + ' ' : '') + r.teams[0].name : ''; }
+  if (r.teams) { renderTeams($('end-teams'), r.teams); $('end-team-win').textContent = r.teams[0] ? r.teams[0].name : ''; }
   if (r.leaderboard.length) { confetti(6000); sfx.applause(); }
   const top = r.leaderboard;
   const pod = $('podium'); pod.innerHTML = '';

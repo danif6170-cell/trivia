@@ -44,8 +44,8 @@ function call(ctx, phoneNumber, extra = {}) {
   };
   return c;
 }
-async function hostGame(ctx, questions, autoAdvance = 0) {
-  const quiz = await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ctx.cookie }, body: JSON.stringify({ title: 'ט', autoAdvance, questions }) }).then(r => r.json());
+async function hostGame(ctx, questions, autoAdvance = 0, more = {}) {
+  const quiz = await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ctx.cookie }, body: JSON.stringify({ title: 'ט', autoAdvance, questions, ...more }) }).then(r => r.json());
   const host = ioc(ctx.url, { forceNew: true, transports: ['websocket'], extraHeaders: { cookie: ctx.cookie } });
   ctx.sockets.push(host);
   await new Promise(r => host.on('connect', r));
@@ -230,5 +230,20 @@ test('phone default: only 000 from a recording, everything else in Yemot compute
     const c = call(ctx, '0521234567');
     assert.match(await c.send(), /^read=t-/);
     void code;
+  } finally { await ctx.close(); }
+});
+
+test('phone: choosing a team from the keypad in a team game', async () => {
+  const ctx = await start({ YEMOT_TTS: '' });
+  try {
+    const { host, code } = await hostGame(ctx, [Q(1)], 0, { teams: 3, teamList: [{ name: 'יהודה' }, { name: 'לוי' }, { name: 'דן' }] });
+    const c = call(ctx, '0521234567');
+    await c.send();
+    const menu = await c.answer(code);
+    assert.match(menu, /^read=t-לבחירת קבוצה\.t-לקבוצת יהודה הקישו 1\.t-לקבוצת לוי הקישו 2\.t-לקבוצת דן הקישו 3\.t-לשיבוץ אוטומטי הקישו 0=team\d+,no,1,1,15,No,yes,yes,,0123,/);
+    const after = await c.answer('3');
+    assert.match(after, /t-קבוצת דן/);
+    await sleep(100);
+    assert.equal(host.players[0].team, 2);
   } finally { await ctx.close(); }
 });

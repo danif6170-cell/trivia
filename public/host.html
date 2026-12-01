@@ -129,14 +129,17 @@
             <option value="9">9 קבוצות</option><option value="10">10 קבוצות</option><option value="11">11 קבוצות</option><option value="12">12 קבוצות</option>
           </select>
         </div>
-        <div id="team-theme-box">
-          <label for="team-theme">🏷️ נושא לשמות הקבוצות</label>
-          <select id="team-theme"></select>
-        </div>
       </div>
-      <div id="team-preview-box" class="hidden">
-        <div class="team-preview" id="team-preview"></div>
-        <div id="team-custom" class="team-custom hidden"></div>
+      <div id="team-editor" class="team-editor hidden">
+        <div class="row" style="align-items:center">
+          <b class="shrink">🎨 הקבוצות: בחרו צבע ושם לכל קבוצה</b>
+          <select id="team-fill" class="shrink" title="מילוי שמות מהיר"><option value="">✨ מילוי שמות מהיר...</option></select>
+        </div>
+        <div id="team-rows"></div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="secondary small shrink" id="team-add">➕ הוספת קבוצה</button>
+          <span class="muted shrink" style="font-size:.9rem">שם ריק = לפי הצבע. משתתפים בוחרים קבוצה בטלפון (גם בשיחה טלפונית)</span>
+        </div>
       </div>
       <div class="row settings">
         <label class="check shrink" title="+100 על התשובה השנייה ברצף, +200 על השלישית... עד +500"><input type="checkbox" id="streak"> 🔥 בונוס רצף תשובות נכונות</label>
@@ -186,6 +189,12 @@
     <button class="shrink secondary" id="report-cert">🏅 תעודות</button>
     <button class="shrink secondary" id="report-back">חזרה</button></div>
   <p id="report-meta" class="hint"></p>
+  <div id="report-teams" class="card hidden">
+    <h2>👥 פילוח לפי קבוצות</h2>
+    <div class="team-cards" id="report-team-cards"></div>
+    <h3 style="margin:16px 0 8px">אחוז הצלחה של כל קבוצה בכל שאלה</h3>
+    <div class="scroll-x"><table class="report heat" id="report-team-q"></table></div>
+  </div>
   <div class="card scroll-x"><table class="report" id="report-table"></table></div>
 </div>
 

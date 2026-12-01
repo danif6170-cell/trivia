@@ -268,21 +268,40 @@ test('the last player to answer sees "answered" before the result (result is not
   } finally { await ctx.close(); }
 });
 
-test('team themes: icons and names per theme, custom names, up to 12 teams', () => {
+test('teams: color and name per team, name falls back to the color, up to 12 teams', () => {
   const { gameQuestions, cleanQuiz, MAX_TEAMS } = require('../lib/validate');
   const q = [{ text: 'ש', options: ['א', 'ב', '', ''], correct: 0, time: 10 }];
-  let g = gameQuestions({ title: 'x', teams: 5, teamTheme: 'tribes', questions: q });
-  assert.deepEqual(g.teamNames, ['יהודה', 'לוי', 'ראובן', 'שמעון', 'יששכר']);
-  assert.equal(g.teamIcons[0], '🦁');
-  g = gameQuestions({ title: 'x', teams: 3, teamTheme: 'custom', teamCustom: ['הגדולים', '', 'הקטנים'], questions: q });
-  assert.deepEqual(g.teamNames, ['הגדולים', 'הכחולים', 'הקטנים']);
+  const g = gameQuestions({ title: 'x', teams: 5, teamList: [{ color: '#26890c', name: 'יהודה' }, { color: '#e21b3c' }, { name: 'ראובן' }, { color: 'red; x' }, {}], questions: q });
+  assert.deepEqual(g.teamNames, ['יהודה', 'האדומים', 'ראובן', 'הירוקים', 'הסגולים']);
+  assert.deepEqual(g.teamColors.slice(0, 4), ['#26890c', '#e21b3c', '#d89e00', '#26890c']);
   assert.equal(MAX_TEAMS, 12);
-  assert.equal(cleanQuiz({ teams: 12 }).teams, 12);
   assert.equal(cleanQuiz({ teams: 20 }).teams, 12);
-  assert.equal(cleanQuiz({ teams: 4, teamTheme: 'hacker' }).teamTheme, 'colors');
-  for (const t of ['colors', 'shapes', 'animals', 'tribes', 'fruits', 'space', 'interests']) {
-    const x = gameQuestions({ title: 'x', teams: 12, teamTheme: t, questions: q });
-    assert.equal(new Set(x.teamNames).size, 12, t + ' has 12 unique names');
-    assert.ok(x.teamIcons.every(Boolean), t + ' has icons');
-  }
+  assert.equal(cleanQuiz({ teams: 3 }).teamList.length, 12);
+});
+
+test('team analytics in the game report + choosing a team by phone', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { teams: 2, teamList: [{ name: 'א-קבוצה' }, { name: 'ב-קבוצה' }], scoring: 'fixed', questions: [
+      { text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 },
+      { text: 'ש2', options: ['א', 'ב'], correct: 1, time: 20 },
+    ] });
+    const a = await join(ctx, code, 'א', { team: 0 });
+    const b = await join(ctx, code, 'ב', { team: 1 });
+    const c = await join(ctx, code, 'ג', { team: 1 });
+    for (const [ans] of [[[0, 1, 0]], [[1, 1, 0]]]) {
+      const rev = once(host, 'reveal'); host.emit('host:next'); await sleep(150);
+      a.emit('player:answer', { choice: ans[0] }); b.emit('player:answer', { choice: ans[1] }); c.emit('player:answer', { choice: ans[2] });
+      await rev;
+    }
+    const end = once(host, 'ended'); host.emit('host:end');
+    const r = (await end).results;
+    const byName = Object.fromEntries(r.teamStats.map(t => [t.name, t]));
+    assert.equal(byName['א-קבוצה'].members, 1); assert.equal(byName['ב-קבוצה'].members, 2);
+    assert.equal(byName['א-קבוצה'].correctPct, 100);   // א: 2/2
+    assert.equal(byName['ב-קבוצה'].correctPct, 50);    // ב: 1/2 + ג: 1/2... (ב: ש1 לא, ש2 כן; ג: ש1 כן, ש2 לא)
+    assert.deepEqual(byName['ב-קבוצה'].perQuestion, [50, 50]);
+    assert.ok(byName['א-קבוצה'].color.startsWith('#'));
+    assert.equal(r.players.find(p => p.name === 'ג').team, 'ב-קבוצה');
+  } finally { await ctx.close(); }
 });

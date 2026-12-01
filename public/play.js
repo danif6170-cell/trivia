@@ -54,7 +54,7 @@ function renderPick(info) {
     auto.onclick = () => { pickTeam = null; tp.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === auto)); };
     tp.appendChild(auto);
     info.teams.forEach((n, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = ((info.teamIcons || [])[i] ? info.teamIcons[i] + ' ' : '') + n; b.className = 't' + i;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = n; if ((info.teamColors || [])[i]) b.style.setProperty('--tc', info.teamColors[i]);
       b.onclick = () => { pickTeam = i; tp.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
       tp.appendChild(b);
     });
@@ -93,7 +93,9 @@ function join(code, name) {
     localStorage.setItem('trivia-name', res.name);
     if (res.emoji) localStorage.setItem('trivia-emoji', res.emoji);
     $('wait-title').textContent = (res.emoji ? res.emoji + ' ' : '') + 'שלום ' + res.name + '!';
-    $('wait-msg').textContent = (res.team ? (res.teamIcon || '👥') + ' קבוצת ' + res.team + ' · ' : '') + (res.eliminated ? 'המשחק כבר התחיל - אפשר לצפות' : 'אתה בפנים! מחכים שהמנחה יתחיל');
+    document.body.style.setProperty('--team', res.teamColor || 'transparent');
+    document.body.classList.toggle('has-team', !!res.teamColor);
+    $('wait-msg').textContent = (res.team ? '👥 קבוצת ' + res.team + ' · ' : '') + (res.eliminated ? 'המשחק כבר התחיל - אפשר לצפות' : 'אתה בפנים! מחכים שהמנחה יתחיל');
     keepAwake();
     if (res.state === 'lobby' || !$('v-join').classList.contains('hidden')) show('v-wait');
   });
@@ -222,7 +224,7 @@ socket.on('result', r => {
   else if (r.streak >= 2) lines.push('🔥 ' + r.streak + ' ברצף!');
   lines.push('הניקוד שלך: ' + r.score);
   lines.push('מקום ' + r.rank + ' מתוך ' + r.total);
-  if (r.team) lines.push((r.team.icon ? r.team.icon + ' ' : '') + 'קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
+  if (r.team) lines.push('👥 קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
   lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginTop = '6px'; $('res-sub').appendChild(d); });
   $('res-extra').textContent = r.justOut ? '🚪 הודחת מהמשחק - אפשר להמשיך לצפות' : r.eliminated ? '👀 צופה' : '';
 });
