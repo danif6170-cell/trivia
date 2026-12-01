@@ -149,6 +149,8 @@
         </div>
       </div>
       <div class="row settings">
+        <label class="shrink top-every" title="אחרי חשיפת התשובה מוצגים 10 המובילים על המסך">🏆 10 המובילים אוטומטית כל
+          <select id="top-every"><option value="0">כבוי</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="7">7</option><option value="10">10</option></select> שאלות</label>
         <label class="check shrink" title="+100 על התשובה השנייה ברצף, +200 על השלישית... עד +500"><input type="checkbox" id="streak"> 🔥 בונוס רצף תשובות נכונות</label>
         <label class="check shrink" title="מי שטועה או לא עונה יוצא וממשיך לצפות. אם כולם טעו - אף אחד לא יוצא"><input type="checkbox" id="elimination"> 🚪 משחק הדחה</label>
         <label class="check shrink" title="טיק-טק בשניות האחרונות, גונג בחשיפת התשובה ומחיאות כפיים בסיום"><input type="checkbox" id="sounds"> 🔊 צלילים במסך המשחק</label>
@@ -384,6 +386,10 @@
   <div id="rev-number" class="rev-number hidden">
     <div class="big-num" id="rev-num"></div>
     <ol class="board" id="rev-closest"></ol>
+  </div>
+  <div id="rev-split" class="split hidden">
+    <div class="split-bar"><div class="split-right" id="split-right"></div><div class="split-wrong" id="split-wrong"></div></div>
+    <div class="split-labels"><span id="split-rl"></span><span id="split-wl"></span></div>
   </div>
   <div id="rev-elim" class="elim-line hidden"></div>
   <div id="rev-teams-box" class="hidden">

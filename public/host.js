@@ -151,6 +151,7 @@ function renderSettings() {
   $('brand-color').value = quiz.color || '#1d2b53';
   $('scoring').value = quiz.scoring || 'speed';
   $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
+  $('top-every').value = String(quiz.topEvery || 0);
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
   $('streak').checked = !!quiz.streak;
@@ -175,7 +176,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -498,6 +499,7 @@ $('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.valu
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
+$('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1340,7 +1342,9 @@ function renderMedia(box, image, video, autoplay) {
   }
 }
 
+let autoTopTimer = null;
 function onQuestion(q) {
+  clearTimeout(autoTopTimer); toggleTop(false);
   clearInterval(autoInt);
   lastQuestion = q;
   show('v-q');
@@ -1394,6 +1398,10 @@ function onSlide(s) {
 }
 
 function onReveal(r) {
+  // 10 המובילים אוטומטית כל X שאלות (אחרי כמה שניות של התשובה)
+  clearTimeout(autoTopTimer);
+  const ev = Number(gameSettings.topEvery) || 0, cq = lastQuestion;
+  if (ev && cq && r.type !== 'poll' && !r.isLast && cq.number % ev === 0) autoTopTimer = setTimeout(() => { if (view === 'v-rev') toggleTop(true); }, 3500);
   clearInterval(timerInt);
   const q = lastQuestion;
   if (!q) return;
@@ -1411,6 +1419,16 @@ function onReveal(r) {
     const cl = $('rev-closest'); cl.innerHTML = '';
     if (!r.closest.length) cl.appendChild(el('li', '', 'אף אחד לא ענה'));
     r.closest.forEach((c, i) => { const li = el('li', i === 0 ? 'top3' : ''); li.append(el('span', '', (i === 0 ? '🎯 ' : (i + 1) + '. ') + (c.emoji ? c.emoji + ' ' : '') + c.name + ' - ניחש ' + c.value), el('span', '', '+' + c.points)); cl.appendChild(li); });
+  }
+  // כמה צדקו וכמה טעו
+  $('rev-split').classList.toggle('hidden', !r.split || !(r.split.right + r.split.wrong));
+  if (r.split) {
+    const sp = r.split;
+    $('split-right').style.width = Math.max(sp.right ? 12 : 0, sp.rightPct) + '%';
+    $('split-right').textContent = sp.right ? '✓ ' + sp.rightPct + '%' : '';
+    $('split-wrong').textContent = sp.wrong ? sp.wrongPct + '% ✗' : '';
+    $('split-rl').textContent = sp.right + ' צדקו';
+    $('split-wl').textContent = sp.wrong + ' טעו' + (sp.none ? ' · ' + sp.none + ' לא ענו' : '');
   }
   $('rev-elim').classList.toggle('hidden', r.survivors === undefined);
   if (r.survivors !== undefined) $('rev-elim').textContent = '🚪 נשארו במשחק: ' + r.survivors + (r.outNow ? ' · הודחו עכשיו: ' + r.outNow : ' · אף אחד לא הודח בשאלה הזו');

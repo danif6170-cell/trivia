@@ -22,6 +22,7 @@ let timerInt = null;
 function show(view) {
   for (const v of ['v-join', 'v-wait', 'v-q', 'v-res']) $(v).classList.toggle('hidden', v !== view);
   if (view !== 'v-res') setMood('');
+  if ($('res-split')) $('res-split').classList.add('hidden');
   $('res-extra').textContent = '';
 }
 function setMood(m) { document.body.classList.remove('res-good', 'res-bad'); if (m) document.body.classList.add(m); }
@@ -226,6 +227,14 @@ socket.on('result', r => {
   lines.push('מקום ' + r.rank + ' מתוך ' + r.total);
   if (r.team) lines.push('👥 קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
   lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginTop = '6px'; $('res-sub').appendChild(d); });
+  const sp = r.split;
+  $('res-split').classList.toggle('hidden', !sp || !(sp.right + sp.wrong));
+  if (sp) {
+    $('rs-right').style.width = Math.max(sp.right ? 14 : 0, sp.rightPct) + '%';
+    $('rs-right').textContent = sp.right ? sp.rightPct + '%' : '';
+    $('rs-wrong').textContent = sp.wrong ? sp.wrongPct + '%' : '';
+    $('rs-rl').textContent = sp.right + ' צדקו'; $('rs-wl').textContent = sp.wrong + ' טעו';
+  }
   $('res-extra').textContent = r.justOut ? '🚪 הודחת מהמשחק - אפשר להמשיך לצפות' : r.eliminated ? '👀 צופה' : '';
 });
 

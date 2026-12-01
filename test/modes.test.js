@@ -325,3 +325,18 @@ test('reveal timing: by default the answer is revealed only when time runs out, 
     // המנחה יכול לחשוף ידנית בכל רגע
   } finally { await ctx.close(); }
 });
+
+test('reveal shows how many were right and how many were wrong (every game, not only teams)', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { questions: [{ text: 'ש', options: ['א', 'ב', 'ג'], correct: 0, time: 20 }] });
+    const ps = [await join(ctx, code, 'א'), await join(ctx, code, 'ב'), await join(ctx, code, 'ג'), await join(ctx, code, 'ד')];
+    const q = once(host, 'question'); host.emit('host:next'); await q;
+    const rev = once(host, 'reveal'); const res0 = once(ps[0], 'result');
+    ps[0].emit('player:answer', { choice: 0 }); ps[1].emit('player:answer', { choice: 0 }); ps[2].emit('player:answer', { choice: 2 });
+    await sleep(300); host.emit('host:reveal'); // ד לא ענה - המנחה חושף
+    const reveal = await rev;
+    assert.deepEqual(reveal.split, { right: 2, wrong: 1, none: 1, rightPct: 67, wrongPct: 33 });
+    assert.equal((await res0).split.rightPct, 67);
+  } finally { await ctx.close(); }
+});
