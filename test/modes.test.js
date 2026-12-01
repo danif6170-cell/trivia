@@ -340,3 +340,16 @@ test('reveal shows how many were right and how many were wrong (every game, not 
     assert.equal((await res0).split.rightPct, 67);
   } finally { await ctx.close(); }
 });
+
+test('leaders screen shows the number of leaders the host chose (3-10)', async () => {
+  const ctx = await start();
+  try {
+    const { host, code, created } = await game(ctx, { topCount: 3, topEvery: 2, questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    assert.equal(created.settings.topCount, 3); assert.equal(created.settings.topEvery, 2);
+    for (const n of ['א', 'ב', 'ג', 'ד', 'ה']) await join(ctx, code, n);
+    const top = await emit(host, 'host:top', {});
+    assert.equal(top.leaderboard.length, 3);
+    const { cleanQuiz } = require('../lib/validate');
+    assert.equal(cleanQuiz({ topCount: 1 }).topCount, 3); assert.equal(cleanQuiz({ topCount: 99 }).topCount, 10); assert.equal(cleanQuiz({}).topCount, 10);
+  } finally { await ctx.close(); }
+});

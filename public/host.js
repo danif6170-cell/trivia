@@ -152,6 +152,7 @@ function renderSettings() {
   $('scoring').value = quiz.scoring || 'speed';
   $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
   $('top-every').value = String(quiz.topEvery || 0);
+  $('top-count').value = String(quiz.topCount || 10);
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
   $('streak').checked = !!quiz.streak;
@@ -176,7 +177,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -500,6 +501,7 @@ $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
+$('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1400,6 +1402,7 @@ function onSlide(s) {
 function onReveal(r) {
   // 10 המובילים אוטומטית כל X שאלות (אחרי כמה שניות של התשובה)
   clearTimeout(autoTopTimer);
+  $('rev-top').textContent = '🏆 ' + (gameSettings.topCount || 10) + ' המובילים';
   const ev = Number(gameSettings.topEvery) || 0, cq = lastQuestion;
   if (ev && cq && r.type !== 'poll' && !r.isLast && cq.number % ev === 0) autoTopTimer = setTimeout(() => { if (view === 'v-rev') toggleTop(true); }, 3500);
   clearInterval(timerInt);
@@ -1474,6 +1477,8 @@ function toggleTop(force) {
   if (!open) { o.classList.add('hidden'); return; }
   if (!socket || !game) return;
   socket.emit('host:top', {}, r => {
+    const n = gameSettings.topCount || 10;
+    $('top-title').textContent = '🏆 ' + n + ' המובילים';
     const b = $('top-board'); b.innerHTML = '';
     if (!r.leaderboard.length) b.appendChild(el('li', '', 'אין עדיין משתתפים'));
     r.leaderboard.forEach((p, i) => b.appendChild(boardRow(p, i, i < 3 ? 'top3' : '')));

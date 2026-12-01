@@ -149,7 +149,9 @@
         </div>
       </div>
       <div class="row settings">
-        <label class="shrink top-every" title="אחרי חשיפת התשובה מוצגים 10 המובילים על המסך">🏆 10 המובילים אוטומטית כל
+        <label class="shrink top-every" title="כמה מובילים להציג במסך המובילים">🏆 להציג
+          <select id="top-count"><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option selected>10</option></select> מובילים</label>
+        <label class="shrink top-every" title="אחרי חשיפת התשובה מוצג מסך המובילים">ולהקפיץ אוטומטית כל
           <select id="top-every"><option value="0">כבוי</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="7">7</option><option value="10">10</option></select> שאלות</label>
         <label class="check shrink" title="+100 על התשובה השנייה ברצף, +200 על השלישית... עד +500"><input type="checkbox" id="streak"> 🔥 בונוס רצף תשובות נכונות</label>
         <label class="check shrink" title="מי שטועה או לא עונה יוצא וממשיך לצפות. אם כולם טעו - אף אחד לא יוצא"><input type="checkbox" id="elimination"> 🚪 משחק הדחה</label>
@@ -416,7 +418,7 @@
 <!-- ===== 10 המובילים (חלון צף, מקש T) ===== -->
 <div id="top-overlay" class="overlay hidden">
   <div class="overlay-in">
-    <h1>🏆 10 המובילים</h1>
+    <h1 id="top-title">🏆 10 המובילים</h1>
     <ol class="board" id="top-board"></ol>
     <p class="hint">לחיצה על T או Esc לסגירה</p>
   </div>
