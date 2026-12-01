@@ -353,3 +353,17 @@ test('leaders screen shows the number of leaders the host chose (3-10)', async (
     assert.equal(cleanQuiz({ topCount: 1 }).topCount, 3); assert.equal(cleanQuiz({ topCount: 99 }).topCount, 10); assert.equal(cleanQuiz({}).topCount, 10);
   } finally { await ctx.close(); }
 });
+
+test('theme: chosen per quiz, sent to the host and to players (peek and join)', async () => {
+  const ctx = await start();
+  try {
+    const { code, created } = await game(ctx, { theme: 'arcade', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    assert.equal(created.settings.theme, 'arcade');
+    const p = await join(ctx, code, 'א');
+    const peek = await emit(p, 'player:peek', { code });
+    assert.equal(peek.theme, 'arcade');
+    const { cleanQuiz } = require('../lib/validate');
+    assert.equal(cleanQuiz({ theme: 'hack"><script>' }).theme, 'modern');
+    assert.equal(cleanQuiz({ theme: 'show' }).theme, 'show');
+  } finally { await ctx.close(); }
+});

@@ -4,8 +4,34 @@ const SHAPES = ['▲', '◆', '●', '■'];
 const ADMIN_VIEWS = ['v-edit', 'v-history', 'v-report', 'v-media', 'v-contacts', 'v-users'];
 const VIEWS = ['v-login', 'v-loading', ...ADMIN_VIEWS, 'v-lobby', 'v-q', 'v-slide', 'v-rev', 'v-end'];
 let view = 'v-loading';
+let gameSettings = {};       // מצבי המשחק הפעיל (ניקוד, קבוצות, הדחה, צלילים, ערכת עיצוב)
+// ---------- ערכות עיצוב ----------
+const THEMES = [
+  ['modern', 'מודרני', ['#1d2b53', '#e21b3c', '#1368ce', '#d89e00', '#26890c']],
+  ['candy', 'ממתקים', ['#fff1f8', '#ff4d8d', '#7c5cff', '#ffb020', '#18c29c']],
+  ['arcade', 'ארקייד ניאון', ['#170833', '#ff3cac', '#00e5ff', '#ffb800', '#c6ff00']],
+  ['stickers', 'מדבקות קיץ', ['#ffd93d', '#ff5a5f', '#3d7bff', '#ff8a00', '#2ec27e']],
+  ['show', 'אולפן שעשועון', ['#7a0d1c', '#e01b38', '#1f6feb', '#e0a100', '#2fbf5b']],
+];
+function applyTheme(name) {
+  document.body.classList.remove('themed', ...THEMES.map(t => 'theme-' + t[0]));
+  if (name && name !== 'modern') document.body.classList.add('themed', 'theme-' + name);
+}
+function renderThemePicker() {
+  const box = $('theme-picker'); box.innerHTML = '';
+  const cur = quiz.theme || 'modern';
+  for (const [id, label, c] of THEMES) {
+    const b = el('button', 'theme-card' + (id === cur ? ' sel' : '')); b.type = 'button';
+    const sw = el('div', 'theme-swatch'); sw.style.background = c[0];
+    for (const x of c.slice(1)) { const i = el('i'); i.style.background = x; sw.appendChild(i); }
+    b.append(sw, document.createTextNode(label));
+    b.onclick = () => { quiz.theme = id; markDirty(); renderThemePicker(); };
+    box.appendChild(b);
+  }
+}
 function show(v) {
   view = v;
+  applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
   const admin = ADMIN_VIEWS.includes(v);
   $('nav').classList.toggle('hidden', !admin);
@@ -153,6 +179,7 @@ function renderSettings() {
   $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
+  renderThemePicker();
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
   $('streak').checked = !!quiz.streak;
@@ -177,7 +204,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -1094,7 +1121,6 @@ let lastQuestion = null;
 let lastResults = null;
 let lastBrand = { color: '', logo: '' };
 let timerInt = null;
-let gameSettings = {};       // מצבי המשחק הפעיל (ניקוד, קבוצות, הדחה, צלילים)
 let drawnWinners = [];       // זוכים בהגרלות קודמות במשחק הזה
 
 // ---------- צלילים (נוצרים בדפדפן, בלי קבצים ובלי שירה) ----------

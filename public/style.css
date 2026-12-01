@@ -527,3 +527,122 @@ td.acts { white-space: normal; }
 .split.small .split-labels { font-size: .9rem; padding: 4px 8px 0; }
 .top-every { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .top-every select { width: auto; padding: 4px 8px; }
+
+/* =====================================================================
+   ערכות עיצוב לבחירה (לכל חידון): ממתקים, ארקייד ניאון, מדבקות קיץ, אולפן שעשועון
+   הערכה חלה על מסכי המשחק ועל טלפון המשתתף. "מודרני" = העיצוב הרגיל (בלי מחלקה)
+   ===================================================================== */
+body.theme-candy {
+  --t-bg: #fff1f8; --t-ink: #2b1b4d; --t-panel: #ffffff; --t-line: 4px solid #2b1b4d; --t-shadow: 7px 7px 0 #2b1b4d;
+  --t-o0: #ff4d8d; --t-o1: #7c5cff; --t-o2: #ffb020; --t-o3: #18c29c; --t-oi0: #fff; --t-oi1: #fff; --t-oi2: #2b1b4d; --t-oi3: #fff;
+  --t-accent: #ffc83d; --t-accent-ink: #2b1b4d; --t-font: 'Fredoka', 'Rubik', sans-serif; --t-radius: 26px;
+  --t-b1: #ffc83d; --t-b2: #4fd1c5; --t-b3: #7c5cff;
+}
+body.theme-stickers {
+  --t-bg: #ffd93d; --t-ink: #111111; --t-panel: #ffffff; --t-line: 5px solid #111; --t-shadow: none;
+  --t-o0: #ff5a5f; --t-o1: #3d7bff; --t-o2: #ff8a00; --t-o3: #2ec27e; --t-oi0: #fff; --t-oi1: #fff; --t-oi2: #111; --t-oi3: #111;
+  --t-accent: #ff5a5f; --t-accent-ink: #fff; --t-font: 'Fredoka', 'Rubik', sans-serif; --t-radius: 22px;
+  --t-b1: #ffffff; --t-b2: #ff8a00; --t-b3: #3d7bff;
+}
+body.theme-arcade {
+  --t-bg: #170833; --t-ink: #ffffff; --t-panel: #22104a; --t-line: 3px solid #ff3cac; --t-shadow: 0 0 34px rgba(255,60,172,.55);
+  --t-o0: #ff3cac; --t-o1: #00e5ff; --t-o2: #ffb800; --t-o3: #c6ff00; --t-oi0: #170833; --t-oi1: #170833; --t-oi2: #170833; --t-oi3: #170833;
+  --t-accent: #c6ff00; --t-accent-ink: #170833; --t-font: 'Secular One', 'Rubik', sans-serif; --t-radius: 20px;
+  --t-b1: #ff3cac; --t-b2: #00e5ff; --t-b3: #7c3aed;
+}
+body.theme-show {
+  --t-bg: #7a0d1c; --t-ink: #3b1a00; --t-panel: #fff3c4; --t-line: 10px dotted #ffd54a; --t-shadow: 0 0 0 5px #e0a100, 0 0 40px #ffb300;
+  --t-o0: #e01b38; --t-o1: #1f6feb; --t-o2: #e0a100; --t-o3: #2fbf5b; --t-oi0: #fff; --t-oi1: #fff; --t-oi2: #3b1a00; --t-oi3: #fff;
+  --t-accent: #ffd54a; --t-accent-ink: #7a0d1c; --t-font: 'Secular One', 'Rubik', sans-serif; --t-radius: 999px;
+  --t-b1: #9c1426; --t-b2: #b81c30; --t-b3: #e0a100;
+}
+
+/* רקע: עיגולי צבע מלאים במקום הילות */
+body.themed .aurora { background: var(--t-bg); }
+body.themed .aurora i { filter: none; mix-blend-mode: normal; opacity: 1; }
+body.themed .aurora i:nth-child(1) { background: var(--t-b1); width: 34vmax; height: 34vmax; top: -12vmax; right: auto; left: -10vmax; }
+body.themed .aurora i:nth-child(2) { background: var(--t-b2); width: 22vmax; height: 22vmax; bottom: -8vmax; left: 40%; }
+body.themed .aurora i:nth-child(3) { background: var(--t-b3); width: 16vmax; height: 16vmax; top: 6vmax; left: auto; right: -5vmax; }
+body.theme-arcade .aurora i { opacity: .28; filter: blur(50px); }
+body.theme-arcade .aurora { background: radial-gradient(#3a1d77 2px, transparent 2px) 0 0 / 36px 36px, #170833; }
+body.theme-show .aurora i:nth-child(1) { width: 70vmax; height: 70vmax; left: 15%; top: -20vmax; }
+body.theme-show .aurora i:nth-child(2) { width: 46vmax; height: 46vmax; left: 27%; top: 6vmax; bottom: auto; }
+body.theme-show .aurora i:nth-child(3) { display: none; }
+body.theme-stickers .aurora i:nth-child(1) { border: 6px solid #111; }
+
+/* מסכי משחק */
+body.themed .game-view, body.themed .overlay, body.themed .phone { font-family: var(--t-font); color: var(--t-ink); }
+body.theme-show .game-view, body.theme-show .overlay { color: #fff3c4; }
+body.themed .game-view h1, body.themed .q-text, body.themed .slide-text, body.themed .big-num, body.themed .draw-name.winner {
+  font-family: var(--t-font); color: var(--t-ink); text-shadow: none; background: none; -webkit-background-clip: border-box; background-clip: border-box; filter: none;
+}
+body.theme-arcade .q-text, body.theme-arcade .game-view h1 { text-shadow: 0 0 22px #ff3cac; }
+body.theme-show .game-view h1, body.theme-show .big-num, body.theme-show .draw-name.winner { color: #ffd54a; }
+body.themed .q-text { background: var(--t-panel); border: var(--t-line); box-shadow: var(--t-shadow); border-radius: 28px; padding: 20px 28px; max-width: 1000px; margin: 14px auto 18px; }
+body.theme-show .q-text { color: #7a0d1c; }
+body.themed .topbar { background: var(--t-panel); border: var(--t-line); box-shadow: var(--t-shadow); color: var(--t-ink); backdrop-filter: none; }
+body.theme-show .topbar { border-width: 6px; color: #7a0d1c; }
+body.themed .timer { background: var(--t-accent); color: var(--t-accent-ink); border: var(--t-line); }
+body.theme-arcade .timer { background: transparent; color: #c6ff00; border: 5px solid #c6ff00; box-shadow: 0 0 22px #c6ff00; }
+body.themed .timer::before { display: none; }
+body.themed .timer.low { background: #ff3b5c; color: #fff; }
+
+/* תשובות: פסים קטנים ושמחים */
+body.themed .opts { max-width: 1000px; margin: 0 auto; gap: 16px; }
+body.themed .opt { min-height: 84px; font-size: clamp(1.3rem, 2.3vw, 1.9rem); border-radius: var(--t-radius); border: var(--t-line); box-shadow: var(--t-shadow); animation-name: optIn; }
+body.themed .opt::after { display: none; }
+body.themed .o0 { background: var(--t-o0); color: var(--t-oi0); } body.themed .o1 { background: var(--t-o1); color: var(--t-oi1); }
+body.themed .o2 { background: var(--t-o2); color: var(--t-oi2); } body.themed .o3 { background: var(--t-o3); color: var(--t-oi3); }
+body.theme-arcade .opt { border: 0; } body.theme-arcade .o0 { box-shadow: 0 0 26px var(--t-o0); } body.theme-arcade .o1 { box-shadow: 0 0 26px var(--t-o1); }
+body.theme-arcade .o2 { box-shadow: 0 0 26px var(--t-o2); } body.theme-arcade .o3 { box-shadow: 0 0 26px var(--t-o3); }
+body.theme-show .opt { border: 4px solid #fff3c4; box-shadow: 0 6px 0 #4d0711; }
+body.theme-stickers .opts > :nth-child(1) { transform: rotate(-1deg); } body.theme-stickers .opts > :nth-child(2) { transform: rotate(1deg); }
+body.theme-stickers .opts > :nth-child(3) { transform: rotate(.8deg); } body.theme-stickers .opts > :nth-child(4) { transform: rotate(-.8deg); }
+body.themed .opt .shape { width: 46px; height: 46px; flex-basis: 46px; border-radius: 50%; background: rgba(255,255,255,.9); color: var(--t-ink); box-shadow: none; }
+body.theme-arcade .opt .shape { background: #170833; color: #fff; }
+body.themed .opt.right { box-shadow: 0 0 0 6px #fff, 0 0 0 10px #22c55e; animation: optIn .5s both; transform: scale(1.03); }
+body.themed .bar { border: var(--t-line); box-shadow: none; }
+body.themed .bar.o0 { background: var(--t-o0); } body.themed .bar.o1 { background: var(--t-o1); } body.themed .bar.o2 { background: var(--t-o2); } body.themed .bar.o3 { background: var(--t-o3); }
+
+/* לובי, טבלאות, פודיום, שכבות */
+body.themed .code-box { color: var(--t-ink); background: var(--t-panel); -webkit-background-clip: border-box; background-clip: border-box; border: var(--t-line); box-shadow: var(--t-shadow); animation: none; }
+body.theme-arcade .code-box { color: #c6ff00; text-shadow: 0 0 20px #c6ff00; }
+body.theme-show .code-box { color: #7a0d1c; }
+body.themed .chip { background: var(--t-panel); color: var(--t-ink); border: 3px solid currentColor; backdrop-filter: none; }
+body.theme-show .chip { color: #7a0d1c; }
+body.themed .phone-join, body.themed .auto-box { background: var(--t-panel); color: var(--t-ink); border: var(--t-line); backdrop-filter: none; }
+body.theme-show .phone-join, body.theme-show .auto-box { color: #7a0d1c; }
+body.themed .board li { background: var(--t-panel); color: var(--t-ink); border: 3px solid currentColor; box-shadow: none; backdrop-filter: none; }
+body.theme-arcade .board li { border-color: #00e5ff; box-shadow: 0 0 14px rgba(0,229,255,.4); }
+body.theme-show .board li { color: #7a0d1c; border-color: #ffd54a; }
+body.themed .board li:first-child, body.themed .overlay .board li.top3 { background: var(--t-accent); color: var(--t-accent-ink); }
+body.themed .overlay, body.themed .overlay.solid { background: color-mix(in srgb, var(--t-bg) 94%, transparent); backdrop-filter: none; }
+body.themed .podium .p1 { background: var(--t-accent); } body.themed .podium .p2 { background: var(--t-o1); color: #fff; } body.themed .podium .p3 { background: var(--t-o0); color: #fff; }
+body.themed .podium div { border: var(--t-line); }
+body.themed .game-view button.secondary, body.themed .overlay button.secondary { background: var(--t-panel); color: var(--t-ink); border: 3px solid currentColor; backdrop-filter: none; }
+body.theme-show .game-view button.secondary, body.theme-show .overlay button.secondary { color: #7a0d1c; }
+body.themed .split-bar { border: var(--t-line); }
+body.themed .team-row .tbar { background: rgba(0,0,0,.12); }
+body.themed .elim-line, body.themed .num-hint, body.themed .split-labels { color: inherit; }
+
+/* טלפון המשתתף */
+body.themed .phone .card { background: var(--t-panel); color: var(--t-ink); border: var(--t-line); box-shadow: var(--t-shadow); }
+body.theme-show .phone .card { color: #7a0d1c; }
+body.themed .phone h1, body.themed .status, body.themed .status #res-title, body.themed .status #wait-title { color: var(--t-ink); }
+body.theme-show .phone h1, body.theme-show .status, body.theme-show .status #res-title, body.theme-show .status #wait-title { color: #fff3c4; }
+body.themed .phone .opt { min-height: 74px; }
+body.themed .phone #v-q::before { background: linear-gradient(90deg, var(--t-accent) calc(var(--p, 1) * 100%), rgba(0,0,0,.12) 0); }
+
+/* בחירת ערכה בעורך */
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 6px; }
+.theme-card { border: 3px solid #e6e8f0; border-radius: 16px; padding: 10px; background: #fff; cursor: pointer; text-align: center; font-weight: 700; color: #1f2937 !important; box-shadow: none !important; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.theme-card.sel { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.2) !important; }
+.theme-swatch { height: 54px; border-radius: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 6px; }
+.theme-swatch i { border-radius: 999px; }
+/* תיקונים לערכות */
+body.themed .phone .opts { margin: 0; width: 100%; max-width: none; }
+body.themed .phone .opt { font-size: 1.6rem; border-radius: calc(min(var(--t-radius), 26px)); }
+body.theme-show .bar, body.theme-show .split-bar, body.theme-show .podium div { border: 4px solid #fff3c4; }
+body.themed.res-good .aurora { background: #16a34a; } body.themed.res-bad .aurora { background: #dc2626; }
+body.themed.res-good .aurora i, body.themed.res-bad .aurora i { opacity: .25; }
+body.themed.res-good .status, body.themed.res-bad .status, body.themed.res-good .status #res-title, body.themed.res-bad .status #res-title { color: #fff; }

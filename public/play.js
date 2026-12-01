@@ -25,6 +25,10 @@ function show(view) {
   if ($('res-split')) $('res-split').classList.add('hidden');
   $('res-extra').textContent = '';
 }
+function applyTheme(name) {
+  document.body.className = document.body.className.split(' ').filter(c => c && c !== 'themed' && !c.startsWith('theme-')).join(' ');
+  if (name && name !== 'modern') document.body.classList.add('themed', 'theme-' + name);
+}
 function setMood(m) { document.body.classList.remove('res-good', 'res-bad'); if (m) document.body.classList.add(m); }
 function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch {} }
 function showStatus(icon, title, sub, extra) {
@@ -68,6 +72,7 @@ function peek() {
   socket.emit('player:peek', { code }, r => {
     if (r.error) { $('join-err').textContent = r.error; $('pick-box').classList.add('hidden'); peekedCode = ''; return; }
     $('join-err').textContent = '';
+    applyTheme(r.theme);
     renderPick(r);
   });
 }
@@ -93,6 +98,7 @@ function join(code, name) {
     sessionStorage.setItem('trivia-joined', JSON.stringify(joined));
     localStorage.setItem('trivia-name', res.name);
     if (res.emoji) localStorage.setItem('trivia-emoji', res.emoji);
+    applyTheme(res.theme);
     $('wait-title').textContent = (res.emoji ? res.emoji + ' ' : '') + 'שלום ' + res.name + '!';
     document.body.style.setProperty('--team', res.teamColor || 'transparent');
     document.body.classList.toggle('has-team', !!res.teamColor);
