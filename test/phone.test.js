@@ -247,3 +247,50 @@ test('phone: choosing a team from the keypad in a team game', async () => {
     assert.equal(host.players[0].team, 2);
   } finally { await ctx.close(); }
 });
+
+test('server restart mid-game: open games are restored for host, players and a call in progress', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-'));
+  const ctx1 = await start({ DATA_DIR: dir });
+  let ctx2;
+  try {
+    const { host, code } = await hostGame(ctx1, [Q(1, 20), Q(2, 20)]);
+    const p = ioc(ctx1.url, { forceNew: true, transports: ['websocket'] }); ctx1.sockets.push(p);
+    await new Promise(r => p.on('connect', r));
+    await new Promise(r => p.emit('player:join', { code, name: 'דפדפן', playerKey: 'kp' }, r));
+    const c = call(ctx1, '0521234567');
+    await c.send(); await c.answer(code);
+    // שאלה 1: הדפדפן עונה נכון, הטלפון עונה נכון
+    host.emit('host:next'); await sleep(200);
+    p.emit('player:answer', { choice: 1 });
+    const q = await c.send(); assert.match(q, /=a0_/);
+    await c.answer('2');
+    await sleep(300);
+    // הפעלה מחדש (כמו עדכון גרסה ב-Render)
+    await ctx1.game.shutdown();
+    await ctx1.close();
+    ctx2 = await start({ DATA_DIR: dir });
+    // המנחה חוזר לאותו משחק
+    const h2 = ioc(ctx2.url, { forceNew: true, transports: ['websocket'], extraHeaders: { cookie: ctx2.cookie } }); ctx2.sockets.push(h2);
+    await new Promise(r => h2.on('connect', r));
+    const res = await new Promise(r => h2.emit('host:resume', { code, hostKey: 'h' }, r));
+    assert.equal(res.state, 'reveal', JSON.stringify(res).slice(0, 200));
+    assert.equal(res.players.length, 2);
+    const top = await new Promise(r => h2.emit('host:top', {}, r));
+    assert.ok(top.leaderboard.every(x => x.score > 0), 'scores survived the restart');
+    // המשתתף בדפדפן מתחבר מחדש עם אותו מפתח
+    const p2 = ioc(ctx2.url, { forceNew: true, transports: ['websocket'] }); ctx2.sockets.push(p2);
+    await new Promise(r => p2.on('connect', r));
+    const j = await new Promise(r => p2.emit('player:join', { code, name: 'דפדפן', playerKey: 'kp' }, r));
+    assert.equal(j.ok, true); assert.ok(j.score > 0);
+    // השיחה ממשיכה בלי לבקש קוד שוב (ימות שולחת את כל מה שהוקש)
+    ctx1.url = ctx2.url;
+    const after = await c.send();
+    assert.doesNotMatch(after, /=code\d/, 'caller is not asked for the code again');
+    h2.emit('host:next'); await sleep(200);
+    const q2 = await c.send(); assert.match(q2, /=a1_/, 'the call gets question 2: ' + q2);
+    // משחק שהסתיים נמחק מהשמירה
+    const end = new Promise(r => h2.once('ended', r)); h2.emit('host:end'); await end;
+    await sleep(100);
+    assert.equal(await ctx2.store.getLive(code), null);
+  } finally { if (ctx2) await ctx2.close(); }
+});

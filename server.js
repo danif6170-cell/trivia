@@ -194,8 +194,19 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
 }
 
 if (require.main === module) {
-  createApp().then(({ server, store }) => {
+  createApp().then(({ server, store, game }) => {
     const PORT = process.env.PORT || 3000;
+    // כיבוי מסודר (בעדכון גרסה): שמירת המשחקים הפתוחים, כדי שימשיכו בשרת החדש
+    let stopping = false;
+    const stop = async sig => {
+      if (stopping) return; stopping = true;
+      console.log('מקבל ' + sig + ' - שומר משחקים פתוחים ונסגר');
+      try { await game.shutdown(); } catch (e) { console.error(e); }
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 5000).unref();
+    };
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    process.on('SIGINT', () => stop('SIGINT'));
     server.listen(PORT, () => {
       console.log('השרת פועל על פורט ' + PORT);
       if (!process.env.ADMIN_PASSWORD) console.log('אזהרה: לא הוגדרה סיסמת מנהל (ADMIN_PASSWORD)');
