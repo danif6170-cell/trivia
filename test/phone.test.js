@@ -65,8 +65,8 @@ test('phone: Yemot response format is valid (recorded files and TTS)', () => {
   assert.equal(voice(['answer'], false), 'f-000', "keeps the user's existing recording 000 as the answer prompt");
 });
 
-test('phone: recorded-files mode (default) uses f- files and n- numbers, hangs up at the end', async () => {
-  const ctx = await start({ YEMOT_TTS: '' });
+test('phone: recorded-files mode (YEMOT_RECORDED_UPTO=023) uses f- files and n- numbers, hangs up at the end', async () => {
+  const ctx = await start({ YEMOT_TTS: '', YEMOT_RECORDED_UPTO: '23' });
   try {
     const { host, code } = await hostGame(ctx, [Q(1)]);
     const c = call(ctx, '0521234567');
@@ -221,4 +221,14 @@ test('voice: recorded files up to 017 by default, newer prompts in computer voic
   assert.equal(voice(['numberAnswer'], { all: false, upto: 23 }), 'f-018');
   assert.match(voice(['answer'], { all: true }), /^t-/);
   assert.equal(voice(['numberAnswer'], false), 'f-018');
+});
+
+test('phone default: only 000 from a recording, everything else in Yemot computer voice', async () => {
+  const ctx = await start({ YEMOT_TTS: '' });
+  try {
+    const { code } = await hostGame(ctx, [Q(1)]);
+    const c = call(ctx, '0521234567');
+    assert.match(await c.send(), /^read=t-/);
+    void code;
+  } finally { await ctx.close(); }
 });
