@@ -463,3 +463,9 @@ body.res-good .aurora i, body.res-bad .aurora i { opacity: .2; }
 .emoji-grid button.sel { background: #fff4c2; border-color: #ffb703; transform: scale(1.08); }
 .team-pick button { border-radius: 14px; box-shadow: 0 10px 20px -12px var(--tc) !important; }
 .num-input { border-radius: 18px; font-weight: 800; }
+
+/* ===== נושאי קבוצות (עד 12) ===== */
+.t8 { --tc: #8d5a3b; } .t9 { --tc: #334155; } .t10 { --tc: #94a3b8; } .t11 { --tc: #64748b; }
+.team-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.team-chip { background: var(--tc); color: #fff; padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: .92rem; box-shadow: 0 6px 14px -8px var(--tc); }
+.team-custom { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }

@@ -9,6 +9,7 @@ const { createAuth } = require('./lib/auth');
 const { generateQuestions, assistQuestion, AIError } = require('./lib/ai');
 const { parseQuestionsFile } = require('./lib/import');
 const { attachGame } = require('./lib/game');
+const { TEAM_THEMES, MAX_TEAMS } = require('./lib/validate');
 const { attachPhone } = require('./lib/phone');
 const { attachMedia } = require('./lib/media');
 const { attachContacts } = require('./lib/contacts');
@@ -53,6 +54,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
     const user = await auth.userFromCookieHeader(req.headers.cookie).catch(() => null);
     res.json({
       user, loggedIn: !!user, signup: auth.allowSignup, adminLogin: !!env.ADMIN_PASSWORD,
+      teamThemes: Object.fromEntries(Object.entries(TEAM_THEMES).map(([k, v]) => [k, v])), maxTeams: MAX_TEAMS,
       storage: store.mode, warning: store.warning || null,
       ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY),
       cloud: !!env.CLOUDINARY_URL,

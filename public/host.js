@@ -151,6 +151,7 @@ function renderSettings() {
   $('brand-color').value = quiz.color || '#1d2b53';
   $('scoring').value = quiz.scoring || 'speed';
   $('teams').value = String(quiz.teams || 0);
+  renderTeamTheme();
   $('streak').checked = !!quiz.streak;
   $('elimination').checked = !!quiz.elimination;
   $('sounds').checked = !!quiz.sounds;
@@ -173,7 +174,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, teamTheme: quiz.teamTheme || 'colors', teamCustom: quiz.teamCustom || [], streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -495,7 +496,41 @@ $('fixed-code').oninput = e => {
 $('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.value) { toast('הקוד צריך להיות 4 ספרות'); e.target.value = quiz.fixedCode || ''; } };
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
-$('teams').onchange = e => { quiz.teams = Number(e.target.value); markDirty(); };
+$('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
+$('team-theme').onchange = e => { quiz.teamTheme = e.target.value; renderTeamTheme(); markDirty(); };
+// נושא שמות הקבוצות: תצוגה מקדימה, ושדות לשמות משלך
+function renderTeamTheme() {
+  const themes = status.teamThemes || {};
+  const sel = $('team-theme');
+  if (!sel.options.length) {
+    for (const [k, v] of Object.entries(themes)) { const o = el('option', '', v.label); o.value = k; sel.appendChild(o); }
+    const o = el('option', '', '✏️ שמות משלי'); o.value = 'custom'; sel.appendChild(o);
+  }
+  const n = Number(quiz.teams) || 0, theme = quiz.teamTheme || 'colors';
+  sel.value = theme;
+  $('team-theme-box').classList.toggle('hidden', !n);
+  $('team-preview-box').classList.toggle('hidden', !n);
+  const box = $('team-preview'); box.innerHTML = '';
+  const colors = (themes.colors && themes.colors.teams) || [];
+  const base = theme === 'custom' ? colors : ((themes[theme] || themes.colors || {}).teams || []);
+  quiz.teamCustom = quiz.teamCustom || [];
+  for (let i = 0; i < n; i++) {
+    const own = theme === 'custom' && (quiz.teamCustom[i] || '').trim();
+    const [icon, name] = own ? [(colors[i] || [''])[0], own] : (base[i] || ['', '']);
+    box.appendChild(el('span', 'team-chip t' + i, icon + ' ' + name));
+  }
+  const cu = $('team-custom');
+  cu.classList.toggle('hidden', theme !== 'custom' || !n);
+  if (theme === 'custom' && n && cu.children.length !== n) {
+    cu.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const inp = el('input'); inp.maxLength = 20; inp.value = quiz.teamCustom[i] || '';
+      inp.placeholder = 'שם קבוצה ' + (i + 1) + ' (ריק = ' + ((colors[i] || ['', ''])[1]) + ')';
+      inp.oninput = () => { quiz.teamCustom[i] = inp.value; markDirty(); const c = $('team-preview').children[i]; if (c) c.textContent = (colors[i] || [''])[0] + ' ' + (inp.value.trim() || (colors[i] || ['', ''])[1]); };
+      cu.appendChild(inp);
+    }
+  }
+}
 for (const k of ['streak', 'elimination', 'sounds']) $(k).onchange = e => { quiz[k] = e.target.checked; markDirty(); };
 $('logo-upload').onclick = () => $('logo-file').click();
 $('logo-file').onchange = async e => {
@@ -980,7 +1015,7 @@ function boardRow(p, i, cls) {
   const li = el('li', (cls || '') + (p.out ? ' out' : ''));
   const medal = ['🥇', '🥈', '🥉'][i];
   const nm = el('span', 'bname', (medal && cls === 'top3' ? medal + ' ' : (i + 1) + '. ') + (p.emoji ? p.emoji + ' ' : '') + p.name);
-  if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(el('span', 'tdot t' + p.team, gameSettings.teamNames[p.team] || ''));
+  if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(el('span', 'tdot t' + p.team, ((gameSettings.teamIcons || [])[p.team] || '') + ' ' + (gameSettings.teamNames[p.team] || '')));
   if (p.streak) nm.appendChild(el('span', 'streak', '🔥' + p.streak));
   if (p.out) nm.appendChild(el('span', 'outtag', 'הודח'));
   const right = el('span', 'bscore');
@@ -996,7 +1031,7 @@ function renderTeams(box, teams) {
   const max = Math.max(1, ...teams.map(t => t.score));
   teams.forEach((t, i) => {
     const row = el('div', 'team-row');
-    row.append(el('span', 'tname', (i === 0 ? '👑 ' : '') + t.name + ' (' + t.members + ')'));
+    row.append(el('span', 'tname', (i === 0 ? '👑 ' : '') + (t.icon ? t.icon + ' ' : '') + t.name + ' (' + t.members + ')'));
     const bar = el('div', 'tbar'); const fill = el('div', 'tfill t' + t.index); fill.style.width = Math.max(3, 100 * t.score / max) + '%'; bar.appendChild(fill);
     row.append(bar, el('span', 'tscore', t.score));
     box.appendChild(row);
@@ -1102,7 +1137,7 @@ function renderPlayers(players) {
   tc.classList.toggle('hidden', !gameSettings.teams);
   tc.innerHTML = '';
   if (gameSettings.teams) (gameSettings.teamNames || []).forEach((n, i) => {
-    const d = el('div', 'team-col t' + i); d.append(el('b', '', n), el('span', '', players.filter(p => p.team === i).length + ' משתתפים'));
+    const d = el('div', 'team-col t' + i); d.append(el('b', '', ((gameSettings.teamIcons || [])[i] || '') + ' ' + n), el('span', '', players.filter(p => p.team === i).length + ' משתתפים'));
     tc.appendChild(d);
   });
 }
@@ -1292,7 +1327,7 @@ function onEnded(r) {
   applyBrand(lastBrand);
   showPause(false);
   $('end-teams-box').classList.toggle('hidden', !r.teams);
-  if (r.teams) { renderTeams($('end-teams'), r.teams); $('end-team-win').textContent = r.teams[0] ? r.teams[0].name : ''; }
+  if (r.teams) { renderTeams($('end-teams'), r.teams); $('end-team-win').textContent = r.teams[0] ? (r.teams[0].icon ? r.teams[0].icon + ' ' : '') + r.teams[0].name : ''; }
   if (r.leaderboard.length) { confetti(6000); sfx.applause(); }
   const top = r.leaderboard;
   const pod = $('podium'); pod.innerHTML = '';

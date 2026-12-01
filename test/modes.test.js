@@ -267,3 +267,22 @@ test('the last player to answer sees "answered" before the result (result is not
     assert.deepEqual(order, ['answered', 'result']);
   } finally { await ctx.close(); }
 });
+
+test('team themes: icons and names per theme, custom names, up to 12 teams', () => {
+  const { gameQuestions, cleanQuiz, MAX_TEAMS } = require('../lib/validate');
+  const q = [{ text: 'ש', options: ['א', 'ב', '', ''], correct: 0, time: 10 }];
+  let g = gameQuestions({ title: 'x', teams: 5, teamTheme: 'tribes', questions: q });
+  assert.deepEqual(g.teamNames, ['יהודה', 'לוי', 'ראובן', 'שמעון', 'יששכר']);
+  assert.equal(g.teamIcons[0], '🦁');
+  g = gameQuestions({ title: 'x', teams: 3, teamTheme: 'custom', teamCustom: ['הגדולים', '', 'הקטנים'], questions: q });
+  assert.deepEqual(g.teamNames, ['הגדולים', 'הכחולים', 'הקטנים']);
+  assert.equal(MAX_TEAMS, 12);
+  assert.equal(cleanQuiz({ teams: 12 }).teams, 12);
+  assert.equal(cleanQuiz({ teams: 20 }).teams, 12);
+  assert.equal(cleanQuiz({ teams: 4, teamTheme: 'hacker' }).teamTheme, 'colors');
+  for (const t of ['colors', 'shapes', 'animals', 'tribes', 'fruits', 'space', 'interests']) {
+    const x = gameQuestions({ title: 'x', teams: 12, teamTheme: t, questions: q });
+    assert.equal(new Set(x.teamNames).size, 12, t + ' has 12 unique names');
+    assert.ok(x.teamIcons.every(Boolean), t + ' has icons');
+  }
+});
