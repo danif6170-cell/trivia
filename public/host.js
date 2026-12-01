@@ -712,37 +712,71 @@ $('ai-open').onclick = () => {
 $('ai-cancel').onclick = () => $('ai-dialog').close();
 $('ai-dialog').addEventListener('cancel', e => { if (!$('ai-busy').classList.contains('hidden')) e.preventDefault(); });
 $('ai-topic').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('ai-go').click(); } });
+document.querySelectorAll('.quick-counts button').forEach(b => { b.onclick = () => { $('ai-count').value = b.dataset.n; }; });
+// יצירה בסבבים: כל סבב עד 60 שאלות (במקביל בשרת), והשאלות נוספות לחידון מיד. אין הגבלה כוללת
+let aiStop = false;
+$('ai-stop').onclick = () => { aiStop = true; $('ai-status').textContent = 'עוצר אחרי הסבב הנוכחי...'; };
 $('ai-go').onclick = async () => {
   const topic = $('ai-topic').value.trim();
   if (!topic) { $('ai-err').textContent = 'נא לכתוב נושא'; return; }
+  const requested = Math.max(1, Math.min(2000, parseInt($('ai-count').value, 10) || 20));
+  $('ai-count').value = requested;
   $('ai-err').textContent = '';
   $('ai-busy').classList.remove('hidden'); $('ai-go').disabled = true; $('ai-cancel').disabled = true;
+  aiStop = false;
   const t0 = Date.now();
-  const busyText = $('ai-busy').querySelector('p');
-  const busyInt = setInterval(() => { busyText.textContent = 'יוצר שאלות... ' + Math.round((Date.now() - t0) / 1000) + ' שניות'; }, 500);
-  const requested = Number($('ai-count').value);
+  let made = 0, failures = 0, round = 0, lastErr = null;
+  const texts = [];
+  const progress = () => {
+    $('ai-bar').style.width = Math.round(100 * made / requested) + '%';
+    $('ai-status').textContent = 'נוצרו ' + made + ' מתוך ' + requested + ' שאלות · ' + Math.round((Date.now() - t0) / 1000) + ' שניות';
+  };
+  const tick = setInterval(progress, 500); progress();
   try {
-    const { questions } = await api('POST', '/api/generate', { topic, count: requested, difficulty: $('ai-level').value, notes: $('ai-notes').value });
+    // יעד: חידון חדש או החידון הנוכחי
     if (document.querySelector('input[name=ai-target]:checked').value === 'new') {
       await flushSave();
-      const q = await api('POST', '/api/quizzes', { title: topic.slice(0, 100), questions });
-      list.unshift({ id: q.id, title: q.title, count: questions.length });
+      const q = await api('POST', '/api/quizzes', { title: topic.slice(0, 100), questions: [] });
+      list.unshift({ id: q.id, title: q.title, count: 0 });
       await openQuiz(q.id);
+      quiz.questions = [];
     } else {
       quiz.questions = quiz.questions.filter(q => q.type === 'slide' || q.text.trim() || q.options.some(o => o.trim()));
-      quiz.questions.push(...questions);
-      markDirty(); renderQuestions(); await flushSave();
     }
+    texts.push(...quiz.questions.map(q => q.text).filter(Boolean));
+    while (made < requested && !aiStop && failures < 3) {
+      const n = Math.min(60, requested - made);
+      try {
+        const { questions } = await api('POST', '/api/generate', {
+          topic, count: n, difficulty: $('ai-level').value, notes: $('ai-notes').value,
+          avoid: texts.slice(-80), angleOffset: round * 8,
+        });
+        round++;
+        const fresh = questions.filter(q => !texts.includes(q.text));
+        if (!fresh.length) { failures++; continue; }
+        failures = 0;
+        texts.push(...fresh.map(q => q.text));
+        quiz.questions.push(...fresh);
+        made += fresh.length;
+        markDirty(); renderQuestions(); progress();
+      } catch (e) {
+        lastErr = e; failures++;
+        if (e.status === 400 || e.status === 401 || (e.status === 503 && /מוגדרת/.test(e.message))) break;
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    await flushSave();
+    if (!made) throw lastErr || new Error('ה-AI לא החזיר שאלות. נסה שוב.');
     $('ai-dialog').close();
-    toast(questions.length < requested
-      ? 'נוספו ' + questions.length + ' שאלות מתוך ' + requested + ' (שירות ה-AI היה עמוס). אפשר ליצור עוד.'
-      : 'נוספו ' + questions.length + ' שאלות. כדאי לעבור עליהן לפני המשחק.', 6000);
+    toast(made < requested
+      ? 'נוספו ' + made + ' שאלות מתוך ' + requested + (aiStop ? ' (נעצר).' : ' (ה-AI התקשה למצוא עוד שאלות שונות בנושא).') + ' כדאי לעבור עליהן לפני המשחק.'
+      : 'נוספו ' + made + ' שאלות ב-' + Math.round((Date.now() - t0) / 1000) + ' שניות. כדאי לעבור עליהן לפני המשחק.', 7000);
     const firstNew = document.querySelector('.q-item.ai');
     if (firstNew) firstNew.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     $('ai-err').textContent = e.message;
   } finally {
-    clearInterval(busyInt); busyText.textContent = 'יוצר שאלות...';
+    clearInterval(tick);
     $('ai-busy').classList.add('hidden'); $('ai-go').disabled = !status.ai; $('ai-cancel').disabled = false;
   }
 };

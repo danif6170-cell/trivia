@@ -127,23 +127,37 @@ test('AI: request shape, small request = one call', async () => {
   assert.equal(c.model, 'gemini-flash-latest');
   assert.match(c.body.contents[0].parts[0].text, /פרשת וישב/);
   assert.equal(c.body.generationConfig.responseMimeType, 'application/json');
-  assert.equal(c.body.generationConfig.thinkingConfig.thinkingBudget, 512);
+  assert.equal(c.body.generationConfig.thinkingConfig.thinkingBudget, 0, 'no thinking by default = fast');
 });
 
-test('AI: big request is split into parallel batches of 5 with different angles, de-duplicated', async () => {
+test('AI: big request is split into parallel batches of 8 with different angles, de-duplicated', async () => {
   let active = 0, maxActive = 0;
   const f = mockGemini(async (m, b, i) => {
     active++; maxActive = Math.max(maxActive, active);
     await new Promise(r => setTimeout(r, 50)); active--;
-    return i === 1 ? okBody(5, 'A') /* חבילה עם כפילויות מול 0 */ && okBody(5) : okBody(askedCount(b), 'X' + i);
+    return i === 1 ? okBody(8, 'A') /* חבילה עם כפילויות מול 0 */ && okBody(8) : okBody(askedCount(b), 'X' + i);
   });
-  const qs = await generateQuestions({ topic: 'x', count: 15 }, env, f);
+  const qs = await generateQuestions({ topic: 'x', count: 24 }, env, f);
   assert.equal(f.calls.length, 3);
   assert.equal(maxActive, 3, 'batches run in parallel');
   const angles = f.calls.map(c => c.body.contents[0].parts[0].text.match(/התמקד ב: (.+)/)[1]);
   assert.equal(new Set(angles).size, 3);
   assert.equal(new Set(qs.map(q => q.text)).size, qs.length, 'no duplicates');
-  assert.ok(qs.length >= 10 && qs.length <= 15);
+  assert.ok(qs.length >= 16 && qs.length <= 24);
+});
+
+test('AI: avoid list goes into the prompt and repeated questions are dropped; per-request cap', async () => {
+  const f = mockGemini((m, b) => okBody(askedCount(b)));
+  const all = await generateQuestions({ topic: 'x', count: 3 }, env, f);
+  const f2 = mockGemini((m, b) => okBody(askedCount(b) + 3)); // 3 ישנות + 3 חדשות
+  const again = await generateQuestions({ topic: 'x', count: 3, avoid: all.map(q => q.text), angleOffset: 2 }, env, f2);
+  assert.match(f2.calls[0].body.contents[0].parts[0].text, /אל תחזור על השאלות האלה/);
+  assert.match(f2.calls[0].body.contents[0].parts[0].text, /התמקד ב: /, 'later rounds get a different angle');
+  assert.equal(again.filter(q => all.some(a => a.text === q.text)).length, 0, 'questions from previous rounds are dropped');
+  assert.equal(again.length, 3);
+  const f3 = mockGemini((m, b) => okBody(askedCount(b), 'Z' + Math.random()));
+  const many = await generateQuestions({ topic: 'x', count: 500 }, env, f3);
+  assert.equal(many.length, 60, 'one request returns up to 60; the browser asks again for more');
 });
 
 test('AI: overloaded or slow model -> next model, without waiting for the full timeout', async () => {

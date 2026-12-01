@@ -506,3 +506,8 @@ tr.is-online td:first-child { font-weight: 700; color: #15803d; }
 .game-pill { display: inline-block; background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 2px 10px; font-size: .85rem; margin: 2px 0; }
 td.acts { white-space: normal; }
 .acts-in { display: flex; gap: 6px; flex-wrap: wrap; }
+/* יצירה ב-AI: התקדמות */
+.ai-progress { height: 12px; background: #eef0f7; border-radius: 999px; overflow: hidden; }
+#ai-bar { height: 100%; width: 0; background: linear-gradient(90deg, #a855f7, #6366f1, #06b6d4); border-radius: 999px; transition: width .4s; }
+.quick-counts { display: flex; gap: 4px; margin-top: 6px; }
+.quick-counts button { flex: 1; padding: 4px 0; font-size: .85rem; background: #eef0f7 !important; color: #333 !important; box-shadow: none !important; border-radius: 8px; }

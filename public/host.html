@@ -257,7 +257,8 @@
     <input id="ai-topic" maxlength="200" placeholder="למשל: פרשת השבוע - פרשת וישב" required>
     <div class="row">
       <div><label for="ai-count">מספר שאלות</label>
-        <select id="ai-count"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
+        <input id="ai-count" type="number" min="1" max="2000" value="20" inputmode="numeric">
+        <div class="quick-counts"><button type="button" data-n="10">10</button><button type="button" data-n="25">25</button><button type="button" data-n="50">50</button><button type="button" data-n="100">100</button><button type="button" data-n="200">200</button></div></div>
       <div><label for="ai-level">רמת קושי</label>
         <select id="ai-level"><option value="easy">קל</option><option value="medium" selected>בינוני</option><option value="hard">קשה</option></select></div>
     </div>
@@ -274,7 +275,12 @@
       <button id="ai-go" type="button">יצירה</button>
       <button id="ai-cancel" type="button" class="shrink secondary">ביטול</button>
     </div>
-    <div id="ai-busy" class="center hidden" style="margin-top:14px"><div class="spinner dark"></div><p>יוצר שאלות...</p></div>
+    <div id="ai-busy" class="hidden" style="margin-top:14px">
+      <div class="ai-progress"><div id="ai-bar"></div></div>
+      <p id="ai-status" class="center" style="margin-top:8px;font-weight:600">יוצר שאלות...</p>
+      <p class="center muted" style="font-size:.9rem">השאלות נוספות לחידון תוך כדי. אפשר לעצור בכל רגע - מה שנוצר נשמר.</p>
+      <div class="center" style="margin-top:8px"><button type="button" id="ai-stop" class="secondary small">⏹ עצירה</button></div>
+    </div>
   </form>
 </dialog>
 
