@@ -125,6 +125,8 @@ async function openQuiz(id) {
   await flushSave();
   quiz = await api('GET', '/api/quizzes/' + encodeURIComponent(id));
   localStorage.setItem('trivia-current', id);
+  // פריטים ריקים נפתחים מיד לעריכה
+  quiz.questions.forEach(q => { if (!String(q.text || '').trim()) openItems.add(q); });
   renderSelect(); renderSettings(); renderQuestions(); setSaveState('saved');
   $('edit-err').textContent = '';
 }
@@ -147,6 +149,11 @@ function renderSettings() {
   $('shuffle').checked = !!quiz.shuffle;
   $('fixed-code').value = quiz.fixedCode || '';
   $('brand-color').value = quiz.color || '#1d2b53';
+  $('scoring').value = quiz.scoring || 'speed';
+  $('teams').value = String(quiz.teams || 0);
+  $('streak').checked = !!quiz.streak;
+  $('elimination').checked = !!quiz.elimination;
+  $('sounds').checked = !!quiz.sounds;
   $('logo-preview').classList.toggle('hidden', !quiz.logo);
   $('logo-remove').classList.toggle('hidden', !quiz.logo);
   if (quiz.logo) $('logo-preview').src = quiz.logo;
@@ -164,7 +171,11 @@ async function flushSave() {
   if (!dirty || !quiz) return true;
   dirty = false;
   setSaveState('saving');
-  const snapshot = { title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '', questions: quiz.questions };
+  const snapshot = {
+    title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
+    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    questions: quiz.questions,
+  };
   const id = quiz.id;
   saving = api('PUT', '/api/quizzes/' + encodeURIComponent(id), snapshot)
     .then(() => {
@@ -184,10 +195,23 @@ async function flushSave() {
 }
 window.addEventListener('beforeunload', e => { if (dirty || saving) { flushSave(); e.preventDefault(); e.returnValue = ''; } });
 
+const TF = ['נכון', 'לא נכון', '', ''];
 function emptyQuestion(type = 'quiz') {
-  return { type, text: '', options: type === 'slide' ? ['', '', '', ''] : ['', '', '', ''], correct: 0, time: type === 'slide' ? 10 : 20, image: '', video: '' };
+  const q = { type, text: '', options: type === 'tf' ? [...TF] : ['', '', '', ''], correct: 0, time: type === 'slide' ? 10 : 20, image: '', video: '' };
+  if (type === 'number') { q.answerNum = 0; q.tolerance = 0; }
+  return q;
 }
-const TYPE_LABEL = { quiz: '❓ שאלה', poll: '📊 סקר', slide: '🖼️ שקופית' };
+const TYPE_LABEL = { quiz: '❓ שאלה', tf: '✅ נכון/לא נכון', number: '🔢 ניחוש מספר', poll: '📊 סקר', slide: '🖼️ שקופית' };
+const SCORED_TYPES = ['quiz', 'tf', 'number'];
+// מעבר בין סוגים: התאמת התשובות לסוג החדש
+function convertType(q, type) {
+  const was = q.type;
+  q.type = type;
+  if (type === 'tf') { q.options = [...TF]; if (q.correct > 1) q.correct = 0; }
+  else if (was === 'tf') q.options = ['', '', '', ''];
+  if (type === 'number') { if (typeof q.answerNum !== 'number') q.answerNum = Number(q.options[q.correct]) || 0; if (typeof q.tolerance !== 'number') q.tolerance = 0; }
+  if (!SCORED_TYPES.includes(type)) delete q.double;
+}
 
 // פריטים פתוחים לעריכה (השאר מוצגים כשורה מקוצרת)
 let openItems = new WeakSet();
@@ -216,9 +240,10 @@ function questionCard(q, qi, number) {
   const typeSel = el('select', 'type-select');
   for (const [v, t] of Object.entries(TYPE_LABEL)) { const o = el('option', '', t); o.value = v; typeSel.appendChild(o); }
   typeSel.value = q.type; typeSel.title = 'סוג הפריט';
-  typeSel.onchange = () => { q.type = typeSel.value; if (q.type !== 'quiz') delete q.double; touched(); renderQuestions(); };
+  typeSel.onchange = () => { convertType(q, typeSel.value); openItems.add(q); touched(); renderQuestions(); };
   tools.appendChild(typeSel);
   const mk = (txt, cls, tip, fn) => { const b = el('button', cls + ' small', txt); b.type = 'button'; b.title = tip; b.onclick = fn; tools.appendChild(b); return b; };
+  if (q.type === 'quiz' || q.type === 'poll') mk('✨ AI', 'ai-btn', 'עזרה מ-AI לשאלה הזו: השלמת תשובות, ניסוח מחדש או שאלה חדשה', () => openAssist(q));
   mk('⬆', 'secondary', 'הזזה למעלה', () => move(qi, -1)).disabled = qi === 0;
   mk('⬇', 'secondary', 'הזזה למטה', () => move(qi, 1)).disabled = qi === quiz.questions.length - 1;
   mk('⧉', 'secondary', 'שכפול', () => { const c = structuredClone(q); delete c.ai; openItems.add(c); quiz.questions.splice(qi + 1, 0, c); markDirty(); renderQuestions(); });
@@ -232,12 +257,37 @@ function questionCard(q, qi, number) {
 
   const text = el(q.type === 'slide' ? 'textarea' : 'input');
   text.value = q.text; text.maxLength = 300;
-  text.placeholder = q.type === 'slide' ? 'כותרת או ברכה (למשל: מזל טוב לסבא!)' : q.type === 'poll' ? 'שאלת הסקר' : 'נוסח השאלה';
+  text.placeholder = q.type === 'slide' ? 'כותרת או ברכה (למשל: מזל טוב לסבא!)' : q.type === 'poll' ? 'שאלת הסקר'
+    : q.type === 'tf' ? 'משפט שצריך לקבוע אם הוא נכון (למשל: ירושלים היא בירת ישראל)' : q.type === 'number' ? 'שאלה שהתשובה עליה היא מספר (למשל: כמה ספרים בתנ"ך?)' : 'נוסח השאלה';
   text.setAttribute('aria-label', 'נוסח פריט ' + (qi + 1));
   text.oninput = () => { q.text = text.value; touched(); };
   card.appendChild(text);
 
-  if (q.type !== 'slide') {
+  if (q.type === 'tf') {
+    card.appendChild(el('label', '', 'מה התשובה הנכונה?'));
+    const row = el('div', 'row radios');
+    ['✔ נכון', '✘ לא נכון'].forEach((t, i) => {
+      const l = el('label', 'shrink'); const r = el('input'); r.type = 'radio'; r.name = 'tf-' + Math.random().toString(36).slice(2, 8);
+      r.checked = q.correct === i; r.onchange = () => { q.correct = i; touched(); };
+      l.append(r, document.createTextNode(' ' + t)); row.appendChild(l);
+    });
+    // שם קבוצה זהה לשני הכפתורים
+    const nm = row.querySelector('input').name; row.querySelectorAll('input').forEach(r => { r.name = nm; });
+    card.appendChild(row);
+  } else if (q.type === 'number') {
+    const row = el('div', 'row');
+    const a = el('div'); a.appendChild(el('label', '', 'התשובה הנכונה (מספר)'));
+    const ai = el('input'); ai.type = 'number'; ai.step = 'any'; ai.value = q.answerNum ?? 0; ai.dir = 'ltr';
+    ai.oninput = () => { const v = Number(ai.value); if (ai.value !== '' && Number.isFinite(v)) { q.answerNum = v; touched(); } };
+    a.appendChild(ai);
+    const t = el('div'); t.appendChild(el('label', '', 'טווח לקבלת נקודות (±)'));
+    const ti = el('input'); ti.type = 'number'; ti.min = 0; ti.step = 'any'; ti.value = q.tolerance || ''; ti.placeholder = 'אוטומטי (50% מהתשובה)'; ti.dir = 'ltr';
+    ti.oninput = () => { const v = Number(ti.value); q.tolerance = ti.value === '' ? 0 : Math.max(0, v || 0); touched(); };
+    t.appendChild(ti);
+    row.append(a, t);
+    card.appendChild(row);
+    card.appendChild(el('p', 'hint', 'מי שקרוב יותר מקבל יותר נקודות. מחוץ לטווח - 0 נקודות.'));
+  } else if (q.type !== 'slide') {
     card.appendChild(el('label', '', q.type === 'poll' ? 'אפשרויות הצבעה' : 'תשובות (סמן את הנכונה)'));
     const group = 'correct-' + Math.random().toString(36).slice(2, 8);
     for (let i = 0; i < 4; i++) {
@@ -263,7 +313,7 @@ function questionCard(q, qi, number) {
   t.onblur = () => { t.value = q.time; };
   tWrap.appendChild(t);
   extra.appendChild(tWrap);
-  if (q.type === 'quiz') {
+  if (SCORED_TYPES.includes(q.type)) {
     const dbl = el('label', 'check shrink');
     const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!q.double;
     cb.onchange = () => { if (cb.checked) q.double = true; else delete q.double; touched(); };
@@ -272,6 +322,13 @@ function questionCard(q, qi, number) {
     extra.appendChild(dbl);
   }
   card.appendChild(extra);
+
+  // הערות למנחה (רק על מסך המנחה, מקש N)
+  const noteL = el('label', '', '📝 הערות למנחה - לא חובה (מוצגות רק לך, מקש N במשחק)');
+  const note = el('textarea', 'note-input'); note.maxLength = 500; note.value = q.note || ''; note.rows = 2;
+  note.placeholder = 'למשל: לספר את הסיפור מאחורי השאלה';
+  note.oninput = () => { if (note.value.trim()) q.note = note.value; else delete q.note; touched(); };
+  card.append(noteL, note);
 
   // מדיה: תמונה וסרטון
   card.appendChild(mediaField(q, 'image', '🖼️ תמונה', touched));
@@ -284,10 +341,13 @@ function questionCard(q, qi, number) {
   card.classList.toggle('collapsed', !open);
   // שורה מקוצרת: רק נוסח השאלה ופרטים בקצרה
   const sum = el('span', 'q-sum');
-  const nOpts = q.options.filter(o => o.trim()).length;
+  const nOpts = q.type === 'number' ? 0 : q.options.filter(o => o.trim()).length;
   sum.append(el('span', 'q-sum-text' + (q.text.trim() ? '' : ' muted'), q.text.trim() || '(ללא נוסח)'));
   const meta = [];
-  if (q.type !== 'slide') meta.push(nOpts + ' תשובות');
+  if (q.type === 'number') meta.push('תשובה: ' + q.answerNum);
+  else if (q.type === 'tf') meta.push(q.correct === 0 ? '✔ נכון' : '✘ לא נכון');
+  else if (q.type !== 'slide') meta.push(nOpts + ' תשובות');
+  if (q.note) meta.push('📝');
   meta.push(q.time + ' שנ׳');
   if (q.double) meta.push('⭐');
   if (q.image) meta.push('🖼️');
@@ -434,6 +494,9 @@ $('fixed-code').oninput = e => {
 };
 $('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.value) { toast('הקוד צריך להיות 4 ספרות'); e.target.value = quiz.fixedCode || ''; } };
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
+$('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
+$('teams').onchange = e => { quiz.teams = Number(e.target.value); markDirty(); };
+for (const k of ['streak', 'elimination', 'sounds']) $(k).onchange = e => { quiz[k] = e.target.checked; markDirty(); };
 $('logo-upload').onclick = () => $('logo-file').click();
 $('logo-file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -492,6 +555,78 @@ function addItem(type) {
 }
 $('add-q').onclick = () => addItem('quiz');
 $('add-poll').onclick = () => addItem('poll');
+$('add-tf').onclick = () => addItem('tf');
+$('add-number').onclick = () => addItem('number');
+
+// ---------- ייבוא שאלות מ-Excel / CSV ----------
+$('xl-import').onclick = () => $('xl-file').click();
+$('xl-sample').onclick = () => download(new Blob(['\ufeffשאלה,תשובה 1,תשובה 2,תשובה 3,תשובה 4,תשובה נכונה,זמן\r\n' +
+  'כמה ספרים בתנ"ך?,22,24,39,,2,20\r\n' +
+  'מהי בירת ישראל?,חיפה,ירושלים,תל אביב,,ירושלים,15\r\n' +
+  'ירושלים היא בירת ישראל,נכון,לא נכון,,,1,10\r\n' +
+  'כמה ימים בשבוע?,,,,,7,20\r\n' +
+  'סקר: איזה חג הכי אהוב עליכם?,פסח,סוכות,חנוכה,פורים,,20\r\n'], { type: 'text/csv;charset=utf-8' }), 'שאלות - קובץ לדוגמה.csv');
+$('xl-file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 8 * 1024 * 1024) { toast('הקובץ גדול מדי (עד 8MB)'); return; }
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await api('POST', '/api/questions/import', { fileName: f.name, data: btoa(bin) });
+    if (!r.questions.length) { toast('לא נמצאו שאלות בקובץ. הורד את הקובץ לדוגמה לראות את המבנה.', 6000); return; }
+    // אם יש רק פריט ריק אחד - מחליפים אותו
+    if (quiz.questions.length === 1 && !quiz.questions[0].text.trim()) quiz.questions = [];
+    quiz.questions.push(...r.questions);
+    markDirty(); renderQuestions();
+    toast('נוספו ' + r.questions.length + ' שאלות מהקובץ');
+  } catch (err) { toast(err.message, 6000); }
+};
+
+// ---------- עוזר AI לשאלה בודדת ----------
+let assistQ = null;
+function openAssist(q) {
+  assistQ = q;
+  const dlg = $('assist-dialog');
+  $('as-err').textContent = '';
+  $('as-busy').classList.add('hidden'); $('as-go').disabled = false;
+  const mode = q.text.trim() ? 'fill' : 'new';
+  dlg.querySelector('input[name="as-mode"][value="' + mode + '"]').checked = true;
+  $('as-topic').value = $('as-topic').value || quiz.title || '';
+  syncAssist();
+  if (!status.ai) $('as-err').textContent = 'יצירה ב-AI לא מוגדרת בשרת (צריך מפתח GEMINI / GROQ / OPENROUTER).';
+  dlg.showModal();
+}
+function syncAssist() {
+  const mode = $('assist-dialog').querySelector('input[name="as-mode"]:checked').value;
+  $('as-topic-box').classList.toggle('hidden', mode !== 'new');
+}
+$('assist-dialog').querySelectorAll('input[name="as-mode"]').forEach(r => { r.onchange = syncAssist; });
+$('as-cancel').onclick = () => $('assist-dialog').close();
+$('as-go').onclick = async () => {
+  const q = assistQ; if (!q) return;
+  const mode = $('assist-dialog').querySelector('input[name="as-mode"]:checked').value;
+  const body = { mode, text: q.text, difficulty: $('as-level').value };
+  if (q.type === 'quiz' && (q.options[q.correct] || '').trim()) body.answer = q.options[q.correct].trim();
+  if (mode === 'new') {
+    body.topic = $('as-topic').value.trim();
+    if (!body.topic) { $('as-err').textContent = 'נא לכתוב נושא'; return; }
+    body.avoid = quiz.questions.filter(x => x !== q && x.text.trim()).slice(-15).map(x => x.text).join(' | ');
+  } else if (!q.text.trim()) { $('as-err').textContent = 'כתוב קודם את נוסח השאלה, או בחר "שאלה חדשה"'; return; }
+  $('as-err').textContent = ''; $('as-go').disabled = true; $('as-busy').classList.remove('hidden');
+  try {
+    const r = await api('POST', '/api/ai/assist', body);
+    const n = r.question;
+    q.text = n.text;
+    q.options = [0, 1, 2, 3].map(i => n.options[i] || '');
+    if (q.type === 'quiz') q.correct = n.correct;
+    q.ai = true;
+    openItems.add(q);
+    markDirty(); renderQuestions();
+    $('assist-dialog').close();
+  } catch (e) { $('as-err').textContent = e.message; }
+  finally { $('as-go').disabled = false; $('as-busy').classList.add('hidden'); }
+};
 $('add-slide').onclick = () => addItem('slide');
 
 $('export').onclick = async () => {
@@ -788,6 +923,85 @@ let lastQuestion = null;
 let lastResults = null;
 let lastBrand = { color: '', logo: '' };
 let timerInt = null;
+let gameSettings = {};       // מצבי המשחק הפעיל (ניקוד, קבוצות, הדחה, צלילים)
+let drawnWinners = [];       // זוכים בהגרלות קודמות במשחק הזה
+
+// ---------- צלילים (נוצרים בדפדפן, בלי קבצים ובלי שירה) ----------
+let audioCtx = null;
+function audio() {
+  if (!gameSettings.sounds) return null;
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch { return null; }
+  return audioCtx;
+}
+function tone(freq, dur, type = 'sine', vol = 0.25, when = 0) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + when, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  tick: () => tone(1200, 0.06, 'square', 0.12),
+  gong: () => { tone(196, 2.2, 'sine', 0.35); tone(392, 1.6, 'sine', 0.12); tone(587, 1.0, 'triangle', 0.06); },
+  ding: () => { tone(880, 0.25, 'sine', 0.2); tone(1320, 0.4, 'sine', 0.15, 0.12); },
+  roll: () => tone(500 + Math.random() * 500, 0.05, 'triangle', 0.1),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'triangle', 0.2, i * 0.13)),
+  applause: () => {
+    const a = audio(); if (!a) return;
+    const len = a.sampleRate * 3, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    // מחיאות כפיים: רעש עם פולסים אקראיים
+    for (let i = 0; i < len; i++) { const env = Math.min(1, i / (a.sampleRate * 0.2)) * Math.max(0, 1 - i / len); d[i] = (Math.random() * 2 - 1) * env * (Math.random() < 0.08 ? 1 : 0.25); }
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.6; g.gain.value = 0.5;
+    src.buffer = buf; src.connect(f).connect(g).connect(a.destination); src.start();
+  },
+};
+
+// ---------- קונפטי ----------
+let confettiRaf = null;
+function confetti(ms = 4000) {
+  const c = $('confetti'), ctx = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight; c.classList.add('on');
+  const colors = ['#f43f5e', '#3b82f6', '#facc15', '#22c55e', '#a855f7', '#fb923c'];
+  const parts = Array.from({ length: 180 }, () => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5, vx: Math.random() * 4 - 2, vy: 2 + Math.random() * 4, r: Math.random() * 6.28, vr: Math.random() * 0.3 - 0.15, w: 6 + Math.random() * 8, col: colors[Math.floor(Math.random() * colors.length)] }));
+  const end = Date.now() + ms;
+  cancelAnimationFrame(confettiRaf);
+  const frame = () => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const p of parts) { p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); ctx.restore(); }
+    if (Date.now() < end) confettiRaf = requestAnimationFrame(frame);
+    else { ctx.clearRect(0, 0, c.width, c.height); c.classList.remove('on'); }
+  };
+  frame();
+}
+
+// שורה בטבלת מובילים: אימוג'י, חץ עלייה/ירידה, רצף, הודח
+function boardRow(p, i, cls) {
+  const li = el('li', (cls || '') + (p.out ? ' out' : ''));
+  const medal = ['🥇', '🥈', '🥉'][i];
+  const nm = el('span', 'bname', (medal && cls === 'top3' ? medal + ' ' : (i + 1) + '. ') + (p.emoji ? p.emoji + ' ' : '') + p.name);
+  if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(el('span', 'tdot t' + p.team, gameSettings.teamNames[p.team] || ''));
+  if (p.streak) nm.appendChild(el('span', 'streak', '🔥' + p.streak));
+  if (p.out) nm.appendChild(el('span', 'outtag', 'הודח'));
+  const right = el('span', 'bscore');
+  if (p.move > 0) right.appendChild(el('span', 'move up', '▲' + p.move));
+  else if (p.move < 0) right.appendChild(el('span', 'move down', '▼' + -p.move));
+  right.appendChild(document.createTextNode(p.score));
+  li.append(nm, right);
+  return li;
+}
+function renderTeams(box, teams) {
+  box.innerHTML = '';
+  if (!teams) return;
+  const max = Math.max(1, ...teams.map(t => t.score));
+  teams.forEach((t, i) => {
+    const row = el('div', 'team-row');
+    row.append(el('span', 'tname', (i === 0 ? '👑 ' : '') + t.name + ' (' + t.members + ')'));
+    const bar = el('div', 'tbar'); const fill = el('div', 'tfill t' + t.index); fill.style.width = Math.max(3, 100 * t.score / max) + '%'; bar.appendChild(fill);
+    row.append(bar, el('span', 'tscore', t.score));
+    box.appendChild(row);
+  });
+}
 
 function applyBrand(b) {
   const c = b && b.color;
@@ -806,6 +1020,7 @@ function connectSocket() {
     socket.emit('host:resume', saved, res => {
       if (res.error) { game = null; sessionStorage.removeItem('trivia-game'); if (!ADMIN_VIEWS.includes(view)) { show('v-edit'); toast('המשחק הקודם כבר לא פעיל'); } return; }
       game = saved;
+      gameSettings = res.settings || {};
       lastBrand = { color: res.color, logo: res.logo };
       applyBrand(lastBrand);
       renderPlayers(res.players);
@@ -813,7 +1028,8 @@ function connectSocket() {
       if (res.question) onQuestion(res.question);
       if (res.reveal) onReveal(res.reveal);
       if (res.slide) onSlide(res.slide);
-      if (res.state === 'ended') onEnded({ leaderboard: res.leaderboard, results: res.results });
+      if (res.state === 'ended') onEnded({ leaderboard: res.leaderboard, results: res.results, teams: res.teams });
+      showPause(res.paused);
     });
   });
   socket.on('disconnect', () => { if (game) $('conn-banner').classList.remove('hidden'); });
@@ -824,6 +1040,7 @@ function connectSocket() {
   socket.on('reveal', onReveal);
   socket.on('auto', a => onAuto(a));
   socket.on('ended', onEnded);
+  socket.on('pause', p => showPause(p.on, p.message));
 }
 
 $('start').onclick = async () => {
@@ -848,6 +1065,8 @@ $('start').onclick = async () => {
     game = { code: res.code, hostKey };
     sessionStorage.setItem('trivia-game', JSON.stringify(game));
     lastResults = null;
+    gameSettings = res.settings || {}; drawnWinners = [];
+    audio(); // פתיחת הצלילים בלחיצה של המנחה (דרישת הדפדפן)
     lastBrand = { color: res.color, logo: res.logo };
     openLobby(res.title, res.code, []);
   });
@@ -873,17 +1092,25 @@ function renderPlayers(players) {
   // ברשימה ארוכה מציגים את האחרונים שהצטרפו
   const shown = players.length > 150 ? players.slice(-150) : players;
   for (const p of shown) {
-    const c = el('button', 'chip' + (p.online ? '' : ' off'), (p.phone ? '📞 ' : '') + p.name);
+    const c = el('button', 'chip' + (p.online ? '' : ' off') + (p.team !== undefined ? ' tb t' + p.team : ''), (p.emoji ? p.emoji + ' ' : p.phone ? '📞 ' : '') + p.name);
     c.type = 'button'; c.title = 'הוצאה מהמשחק';
     c.onclick = () => { if (confirm('להוציא את ' + p.name + ' מהמשחק?')) socket.emit('host:kick', { name: p.name }); };
     box.appendChild(c);
   }
   if (shown.length < players.length) box.appendChild(el('span', 'chip off', 'ועוד ' + (players.length - shown.length) + '...'));
+  const tc = $('lobby-teams');
+  tc.classList.toggle('hidden', !gameSettings.teams);
+  tc.innerHTML = '';
+  if (gameSettings.teams) (gameSettings.teamNames || []).forEach((n, i) => {
+    const d = el('div', 'team-col t' + i); d.append(el('b', '', n), el('span', '', players.filter(p => p.team === i).length + ' משתתפים'));
+    tc.appendChild(d);
+  });
 }
 
 function backToEditor() {
   game = null; sessionStorage.removeItem('trivia-game');
   clearInterval(timerInt); clearInterval(autoInt);
+  showPause(false); $('draw-overlay').classList.add('hidden');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   show('v-edit');
 }
@@ -939,8 +1166,18 @@ function onQuestion(q) {
   lastQuestion = q;
   show('v-q');
   $('q-num').textContent = (q.type === 'poll' ? '📊 סקר ' : 'שאלה ') + q.number + ' / ' + q.count;
-  $('q-badge').classList.toggle('hidden', !q.double && q.type !== 'poll');
-  $('q-badge').textContent = q.double ? '⭐ ניקוד כפול!' : '📊 סקר - אין תשובה נכונה';
+  const badges = [];
+  if (q.double) badges.push('⭐ ניקוד כפול!');
+  if (q.type === 'poll') badges.push('📊 סקר - אין תשובה נכונה');
+  if (q.type === 'tf') badges.push('✅ נכון או לא נכון?');
+  if (q.type === 'number') badges.push('🔢 ניחוש מספר - מי שהכי קרוב מקבל הכי הרבה');
+  if (gameSettings.scoring === 'first' && q.type !== 'poll') badges.push('⚡ רק הראשון שעונה נכון מקבל נקודות');
+  $('q-badge').classList.toggle('hidden', !badges.length);
+  $('q-badge').textContent = badges.join(' · ');
+  $('q-numhint').classList.toggle('hidden', q.type !== 'number');
+  $('q-note').textContent = q.note || '';
+  $('q-note').classList.add('hidden');
+  $('q-note-btn').classList.toggle('hidden', !q.note);
   $('q-text').textContent = q.text;
   $('q-answered').textContent = q.answered || 0;
   $('q-total').textContent = q.playerCount;
@@ -954,8 +1191,11 @@ function onQuestion(q) {
     $('q-timer').textContent = s;
     $('q-timer').classList.toggle('low', s <= 5);
   };
-  tick(); timerInt = setInterval(tick, 200);
+  let lastS = null;
+  const tickSound = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); if (s !== lastS) { lastS = s; if (s > 0 && s <= 5) sfx.tick(); } };
+  tick(); timerInt = setInterval(() => { tick(); tickSound(); }, 200);
 }
+$('q-note-btn').onclick = () => $('q-note').classList.toggle('hidden');
 
 function onSlide(s) {
   clearInterval(timerInt); clearInterval(autoInt);
@@ -979,23 +1219,32 @@ function onReveal(r) {
   show('v-rev');
   const media = $('q-media').querySelector('video'); if (media) media.pause();
   $('rev-text').textContent = q.text;
-  const poll = r.type === 'poll';
+  const poll = r.type === 'poll', isNum = r.type === 'number';
+  sfx.gong();
   const max = Math.max(1, ...r.counts);
   const bars = $('rev-bars'); bars.innerHTML = '';
-  r.counts.forEach((c, i) => {
+  bars.classList.toggle('hidden', isNum); $('rev-opts').classList.toggle('hidden', isNum);
+  $('rev-number').classList.toggle('hidden', !isNum);
+  if (isNum) {
+    $('rev-num').textContent = r.answerNum;
+    const cl = $('rev-closest'); cl.innerHTML = '';
+    if (!r.closest.length) cl.appendChild(el('li', '', 'אף אחד לא ענה'));
+    r.closest.forEach((c, i) => { const li = el('li', i === 0 ? 'top3' : ''); li.append(el('span', '', (i === 0 ? '🎯 ' : (i + 1) + '. ') + (c.emoji ? c.emoji + ' ' : '') + c.name + ' - ניחש ' + c.value), el('span', '', '+' + c.points)); cl.appendChild(li); });
+  }
+  $('rev-elim').classList.toggle('hidden', r.survivors === undefined);
+  if (r.survivors !== undefined) $('rev-elim').textContent = '🚪 נשארו במשחק: ' + r.survivors + (r.outNow ? ' · הודחו עכשיו: ' + r.outNow : ' · אף אחד לא הודח בשאלה הזו');
+  $('rev-teams-box').classList.toggle('hidden', !r.teams);
+  renderTeams($('rev-teams'), r.teams);
+  if (!isNum) r.counts.forEach((c, i) => {
     if (!q.options[i].trim()) return;
     const b = el('div', 'bar o' + i, (!poll && i === r.correct ? '✔ ' : '') + c);
     b.style.height = Math.max(18, (c / max) * 100) + '%';
     bars.appendChild(b);
   });
-  renderOpts($('rev-opts'), q.options, poll ? -1 : r.correct, poll ? r.counts : null, r.total);
+  if (!isNum) renderOpts($('rev-opts'), q.options, poll ? -1 : r.correct, poll ? r.counts : null, r.total);
   $('rev-board-box').classList.toggle('hidden', poll);
   const board = $('rev-board'); board.innerHTML = '';
-  r.leaderboard.forEach((p, i) => {
-    const li = el('li');
-    li.append(el('span', '', (i + 1) + '. ' + p.name), el('span', '', p.score));
-    board.appendChild(li);
-  });
+  r.leaderboard.forEach((p, i) => board.appendChild(boardRow(p, i)));
   $('rev-next').textContent = r.isLast ? '🏆 לתוצאות הסופיות' : 'הבא ⬅️';
   $('rev-end').classList.toggle('hidden', r.isLast);
   onAuto(r.auto, r.isLast);
@@ -1028,11 +1277,7 @@ function toggleTop(force) {
   socket.emit('host:top', {}, r => {
     const b = $('top-board'); b.innerHTML = '';
     if (!r.leaderboard.length) b.appendChild(el('li', '', 'אין עדיין משתתפים'));
-    r.leaderboard.forEach((p, i) => {
-      const li = el('li', i < 3 ? 'top3' : '');
-      li.append(el('span', '', ['🥇', '🥈', '🥉'][i] ? ['🥇', '🥈', '🥉'][i] + ' ' + p.name : (i + 1) + '. ' + p.name), el('span', '', p.score));
-      b.appendChild(li);
-    });
+    r.leaderboard.forEach((p, i) => b.appendChild(boardRow(p, i, i < 3 ? 'top3' : '')));
     o.classList.remove('hidden');
   });
 }
@@ -1044,27 +1289,75 @@ function onEnded(r) {
   lastResults = r.results;
   show('v-end');
   applyBrand(lastBrand);
+  showPause(false);
+  $('end-teams-box').classList.toggle('hidden', !r.teams);
+  if (r.teams) { renderTeams($('end-teams'), r.teams); $('end-team-win').textContent = r.teams[0] ? r.teams[0].name : ''; }
+  if (r.leaderboard.length) { confetti(6000); sfx.applause(); }
   const top = r.leaderboard;
   const pod = $('podium'); pod.innerHTML = '';
   if (!top.length) pod.appendChild(el('p', '', 'לא היו משתתפים'));
   [[1, 'p2', '🥈'], [0, 'p1', '🥇'], [2, 'p3', '🥉']].forEach(([idx, cls, medal]) => {
     if (!top[idx]) return;
     const d = el('div', cls);
-    d.append(el('span', 'medal', medal), el('span', 'pname', top[idx].name), el('span', '', top[idx].score));
+    d.append(el('span', 'medal', medal), el('span', 'pname', (top[idx].emoji ? top[idx].emoji + ' ' : '') + top[idx].name), el('span', '', top[idx].score));
     pod.appendChild(d);
   });
   const board = $('end-board'); board.innerHTML = '';
-  top.slice(3, 10).forEach((p, i) => {
-    const li = el('li');
-    li.append(el('span', '', (i + 4) + '. ' + p.name), el('span', '', p.score));
-    board.appendChild(li);
-  });
+  top.slice(3, 10).forEach((p, i) => board.appendChild(boardRow({ ...p, move: 0 }, i + 3)));
   const has = lastResults && lastResults.players.length;
   $('end-csv').classList.toggle('hidden', !has);
   $('end-cert').classList.toggle('hidden', !has);
 }
 $('end-csv').onclick = () => lastResults && downloadCsv(lastResults);
 $('end-cert').onclick = () => lastResults && printCertificates(lastResults.players, lastResults.title, lastBrand.color, lastBrand.logo);
+
+// ---------- מסך הפסקה ----------
+function showPause(on, message) {
+  $('pause-overlay').classList.toggle('hidden', !on);
+  if (on) $('pause-msg').textContent = message || 'חוזרים בעוד כמה דקות';
+}
+function askPause() {
+  if (!socket || !game) return;
+  const msg = prompt('הודעה למשתתפים (לא חובה):', 'חוזרים בעוד 5 דקות');
+  if (msg === null) return;
+  socket.emit('host:pause', { on: true, message: msg }, r => { if (r && r.error) toast(r.error); });
+}
+document.querySelectorAll('.pause-btn').forEach(b => { b.onclick = askPause; });
+$('pause-end').onclick = () => socket && socket.emit('host:pause', { on: false });
+
+// ---------- הגרלת פרס ----------
+function openDraw() {
+  $('draw-name').textContent = '❔';
+  $('draw-name').classList.remove('winner');
+  $('draw-pool').textContent = drawnWinners.length ? 'זכו עד עכשיו: ' + drawnWinners.join(', ') : '';
+  $('draw-overlay').classList.remove('hidden');
+}
+document.querySelectorAll('.draw-btn').forEach(b => { b.onclick = openDraw; });
+$('draw-close').onclick = () => $('draw-overlay').classList.add('hidden');
+$('draw-go').onclick = () => {
+  if (!socket || !game) return;
+  $('draw-go').disabled = true;
+  socket.emit('host:draw', { onlyScorers: $('draw-scorers').checked, exclude: $('draw-exclude').checked ? drawnWinners : [] }, r => {
+    if (r.error) { $('draw-go').disabled = false; $('draw-name').textContent = r.error; return; }
+    const nm = $('draw-name'); nm.classList.remove('winner');
+    $('draw-pool').textContent = 'מגרילים מתוך ' + r.pool + ' משתתפים...';
+    // אנימציה: שמות מתחלפים ומאטים עד הזוכה
+    let i = 0, delay = 50;
+    const step = () => {
+      nm.textContent = r.names[i++ % r.names.length]; sfx.roll();
+      delay *= 1.12;
+      if (delay < 420) setTimeout(step, delay);
+      else setTimeout(() => {
+        nm.textContent = (r.emoji ? r.emoji + ' ' : '') + r.winner; nm.classList.add('winner');
+        drawnWinners.push(r.winner);
+        $('draw-pool').textContent = '🎉 מזל טוב! (הוגרל מתוך ' + r.pool + ')';
+        sfx.win(); confetti(3500);
+        $('draw-go').disabled = false;
+      }, 300);
+    };
+    step();
+  });
+};
 
 // מסך מלא ושלט/מקלדת
 function toggleFullscreen() {
@@ -1076,7 +1369,10 @@ document.addEventListener('keydown', e => {
   if (!['v-lobby', 'v-q', 'v-rev', 'v-slide', 'v-end'].includes(view)) return;
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
-  if (k === 'Escape') { toggleTop(false); return; }
+  if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); return; }
+  if ((k === 'n' || k === 'N' || k === 'מ') && view === 'v-q') { if (!$('q-note-btn').classList.contains('hidden')) $('q-note').classList.toggle('hidden'); return; }
+  if ((k === 'b' || k === 'B' || k === 'נ') && (view === 'v-rev' || view === 'v-slide')) { if ($('pause-overlay').classList.contains('hidden')) askPause(); else $('pause-end').click(); return; }
+  if (!$('pause-overlay').classList.contains('hidden') || !$('draw-overlay').classList.contains('hidden')) return;
   if (k === 'f' || k === 'F' || k === 'כ') { toggleFullscreen(); return; }
   if (k === 't' || k === 'T' || k === 'א') { if (view !== 'v-lobby') toggleTop(); return; }
   if ((k === 'p' || k === 'P' || k === 'פ') && view === 'v-rev' && !$('auto-box').classList.contains('hidden')) { $('auto-toggle').click(); return; }

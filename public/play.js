@@ -21,15 +21,67 @@ let timerInt = null;
 
 function show(view) {
   for (const v of ['v-join', 'v-wait', 'v-q', 'v-res']) $(v).classList.toggle('hidden', v !== view);
+  if (view !== 'v-res') setMood('');
+  $('res-extra').textContent = '';
 }
+function setMood(m) { document.body.classList.remove('res-good', 'res-bad'); if (m) document.body.classList.add(m); }
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch {} }
+function showStatus(icon, title, sub, extra) {
+  clearInterval(timerInt);
+  show('v-res');
+  $('res-icon').textContent = icon; $('res-title').textContent = title;
+  $('res-sub').textContent = sub || ''; $('res-extra').textContent = extra || '';
+}
+
+// ---------- בחירת דמות וקבוצה לפני הכניסה ----------
+let pickEmoji = localStorage.getItem('trivia-emoji') || '';
+let pickTeam = null;
+let peekedCode = '';
+function renderPick(info) {
+  $('pick-box').classList.remove('hidden');
+  const g = $('emoji-grid'); g.innerHTML = '';
+  if (!info.emojis.includes(pickEmoji)) pickEmoji = info.emojis[Math.floor(Math.random() * info.emojis.length)];
+  for (const e of info.emojis) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = e;
+    b.className = e === pickEmoji ? 'sel' : '';
+    b.onclick = () => { pickEmoji = e; g.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+    g.appendChild(b);
+  }
+  $('team-box').classList.toggle('hidden', !info.teams || info.state !== 'lobby');
+  const tp = $('team-pick'); tp.innerHTML = ''; pickTeam = null;
+  if (info.teams) {
+    const auto = document.createElement('button'); auto.type = 'button'; auto.textContent = '🎲 שבצו אותי'; auto.className = 'sel'; auto.style.background = '#555';
+    auto.onclick = () => { pickTeam = null; tp.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === auto)); };
+    tp.appendChild(auto);
+    info.teams.forEach((n, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.className = 't' + i;
+      b.onclick = () => { pickTeam = i; tp.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+      tp.appendChild(b);
+    });
+  }
+}
+function peek() {
+  const code = $('code').value.trim();
+  if (!/^\d{4}$/.test(code) || code === peekedCode) return;
+  peekedCode = code;
+  socket.emit('player:peek', { code }, r => {
+    if (r.error) { $('join-err').textContent = r.error; $('pick-box').classList.add('hidden'); peekedCode = ''; return; }
+    $('join-err').textContent = '';
+    renderPick(r);
+  });
+}
+$('code').addEventListener('input', peek);
 
 // קוד מתוך הכתובת, למשל /play?code=1234
 const urlCode = new URLSearchParams(location.search).get('code');
-if (urlCode) $('code').value = urlCode;
+if (urlCode) { $('code').value = urlCode; setTimeout(peek, 0); }
 $('name').value = localStorage.getItem('trivia-name') || '';
 
 function join(code, name) {
-  socket.emit('player:join', { code, name, playerKey }, res => {
+  const extra = {};
+  if (pickEmoji) extra.emoji = pickEmoji;
+  if (pickTeam !== null) extra.team = pickTeam;
+  socket.emit('player:join', { code, name, playerKey, ...extra }, res => {
     if (res.error) {
       $('join-err').textContent = res.error;
       sessionStorage.removeItem('trivia-joined');
@@ -39,7 +91,9 @@ function join(code, name) {
     joined = { code, name: res.name };
     sessionStorage.setItem('trivia-joined', JSON.stringify(joined));
     localStorage.setItem('trivia-name', res.name);
-    $('wait-title').textContent = 'שלום ' + res.name + '!';
+    if (res.emoji) localStorage.setItem('trivia-emoji', res.emoji);
+    $('wait-title').textContent = (res.emoji ? res.emoji + ' ' : '') + 'שלום ' + res.name + '!';
+    $('wait-msg').textContent = (res.team ? '👥 קבוצת ' + res.team + ' · ' : '') + (res.eliminated ? 'המשחק כבר התחיל - אפשר לצפות' : 'אתה בפנים! מחכים שהמנחה יתחיל');
     keepAwake();
     if (res.state === 'lobby' || !$('v-join').classList.contains('hidden')) show('v-wait');
   });
@@ -70,6 +124,11 @@ socket.on('question', q => {
   $('q-text').textContent = q.text;
   const box = $('q-opts');
   box.innerHTML = '';
+  $('q-num-box').classList.toggle('hidden', q.type !== 'number');
+  if (q.type === 'number') {
+    const inp = $('q-num-in'); inp.value = ''; inp.disabled = false; $('q-num-send').disabled = false;
+    setTimeout(() => inp.focus(), 50);
+  }
   q.options.forEach((o, i) => {
     if (!o.trim()) return;
     const b = document.createElement('button');
@@ -80,7 +139,7 @@ socket.on('question', q => {
       if (b.disabled) return;
       box.querySelectorAll('button').forEach(x => { x.disabled = true; x.classList.toggle('dim', x !== b); });
       socket.emit('player:answer', { choice: i });
-      if (navigator.vibrate) navigator.vibrate(40);
+      buzz(40);
     };
     box.appendChild(b);
   });
@@ -90,6 +149,24 @@ socket.on('question', q => {
   tick();
   timerInt = setInterval(tick, 250);
 });
+
+function sendNumber() {
+  const raw = $('q-num-in').value.trim().replace(/,/g, '');
+  const v = Number(raw);
+  if (!raw || !Number.isFinite(v)) { $('q-num-in').focus(); return; }
+  $('q-num-in').disabled = true; $('q-num-send').disabled = true;
+  socket.emit('player:answer', { value: v });
+  buzz(40);
+}
+$('q-num-send').onclick = sendNumber;
+$('q-num-in').addEventListener('keydown', e => { if (e.key === 'Enter') sendNumber(); });
+
+socket.on('watching', w => showStatus('👀', 'את/ה צופה במשחק', 'שאלה ' + w.number + ' מתוך ' + w.count + ': ' + w.text, 'במשחק הדחה - ממשיכים לצפות במסך'));
+socket.on('pause', p => {
+  if (p.on) { showStatus('☕', 'הפסקה', p.message || 'חוזרים בעוד כמה דקות'); buzz(80); }
+  else if (!$('v-res').classList.contains('hidden') && $('res-icon').textContent === '☕') showStatus('⏳', 'ממשיכים!', 'מחכים לשאלה הבאה');
+});
+socket.on('won', () => { showStatus('🎁', 'זכית בהגרלה!', 'מזל טוב! גשו למנחה לקבל את הפרס'); setMood('res-good'); buzz([200, 100, 200, 100, 400]); });
 
 socket.on('answered', () => {
   clearInterval(timerInt);
@@ -118,9 +195,13 @@ socket.on('result', r => {
   }
   clearInterval(timerInt);
   show('v-res');
+  const good = r.answered && (r.correct || r.points > 0);
   if (!r.answered) {
     $('res-icon').textContent = '⌛';
     $('res-title').textContent = 'לא הספקת לענות';
+  } else if (r.type === 'number') {
+    $('res-icon').textContent = r.correct ? '🎯' : r.points > 0 ? '👍' : '❌';
+    $('res-title').textContent = r.correct ? 'בול! +' + r.points : r.points > 0 ? 'קרוב! +' + r.points : 'רחוק מדי';
   } else if (r.correct) {
     $('res-icon').textContent = '🎉';
     $('res-title').textContent = 'נכון! +' + r.points;
@@ -128,12 +209,19 @@ socket.on('result', r => {
     $('res-icon').textContent = '❌';
     $('res-title').textContent = 'לא נכון';
   }
+  setMood(good ? 'res-good' : 'res-bad');
+  buzz(good ? 60 : [80, 60, 80]);
   $('res-sub').innerHTML = '';
   const lines = [];
-  if (!r.correct) lines.push('התשובה הנכונה: ' + r.correctText);
+  if (r.type === 'number') { if (r.yours !== undefined) lines.push('ניחשת: ' + r.yours); lines.push('התשובה: ' + r.correctText); }
+  else if (!r.correct) lines.push('התשובה הנכונה: ' + r.correctText);
+  if (r.bonus) lines.push('🔥 בונוס רצף: +' + r.bonus);
+  else if (r.streak >= 2) lines.push('🔥 ' + r.streak + ' ברצף!');
   lines.push('הניקוד שלך: ' + r.score);
   lines.push('מקום ' + r.rank + ' מתוך ' + r.total);
+  if (r.team) lines.push('קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
   lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginTop = '6px'; $('res-sub').appendChild(d); });
+  $('res-extra').textContent = r.justOut ? '🚪 הודחת מהמשחק - אפשר להמשיך לצפות' : r.eliminated ? '👀 צופה' : '';
 });
 
 socket.on('ended', r => {
@@ -142,6 +230,9 @@ socket.on('ended', r => {
   $('res-icon').textContent = r.rank === 1 ? '🏆' : r.rank <= 3 ? '🥇' : '🏁';
   $('res-title').textContent = 'המשחק הסתיים!';
   $('res-sub').textContent = 'סיימת במקום ' + r.rank + ' מתוך ' + r.total + ' עם ' + r.score + ' נקודות';
+  $('res-extra').textContent = r.team ? (r.team.rank === 1 ? '👑 קבוצת ' + r.team.name + ' ניצחה!' : 'קבוצת ' + r.team.name + ' במקום ' + r.team.rank) : '';
+  setMood(r.rank <= 3 ? 'res-good' : '');
+  if (r.rank === 1) buzz([200, 100, 400]);
   sessionStorage.removeItem('trivia-joined');
   joined = null;
 });

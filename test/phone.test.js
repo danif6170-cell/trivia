@@ -98,7 +98,7 @@ test('phone: join with code, wrong codes, full game, results by phone', async ()
     r = await c.answer(code);
     assert.match(r, /הצטרפתם למשחק/);
     await sleep(50);
-    assert.deepEqual(host.players, [{ name: 'טלפון 567', online: true, phone: true }]);
+    assert.deepEqual(host.players.map(p => [p.name, p.online, p.phone, p.emoji]), [['טלפון 567', true, true, '📞']]);
     // בלובי: השרת מחזיק את הבקשה ומחזיר "ממתינים"
     let t0 = Date.now();
     r = await c.send({ [c.field()]: 'None' });

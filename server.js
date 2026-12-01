@@ -6,7 +6,8 @@ const QRCode = require('qrcode');
 const { Server } = require('socket.io');
 const { createStore } = require('./lib/store');
 const { createAuth } = require('./lib/auth');
-const { generateQuestions, AIError } = require('./lib/ai');
+const { generateQuestions, assistQuestion, AIError } = require('./lib/ai');
+const { parseQuestionsFile } = require('./lib/import');
 const { attachGame } = require('./lib/game');
 const { attachPhone } = require('./lib/phone');
 const { attachMedia } = require('./lib/media');
@@ -127,6 +128,25 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
       if (e instanceof AIError) return res.status(e.status).json({ error: e.message });
       throw e;
     } finally { aiBusy--; }
+  }));
+
+  // עוזר AI לשאלה בודדת (השלמת תשובות / שאלה חדשה / ניסוח מחדש)
+  api.post('/ai/assist', wrap(async (req, res) => {
+    if (aiBusy >= 6) return res.status(429).json({ error: 'יש כבר יצירה בתהליך, נסה שוב בעוד רגע' });
+    aiBusy++;
+    try { res.json({ question: await assistQuestion(req.body || {}, env, fetchImpl) }); }
+    catch (e) { if (e instanceof AIError) return res.status(e.status).json({ error: e.message }); throw e; }
+    finally { aiBusy--; }
+  }));
+
+  // ייבוא שאלות מקובץ Excel / CSV
+  api.post('/questions/import', wrap(async (req, res) => {
+    const b = req.body || {};
+    let buf;
+    try { buf = Buffer.from(String(b.data || ''), 'base64'); } catch { buf = Buffer.alloc(0); }
+    if (!buf.length) return res.status(400).json({ error: 'הקובץ ריק' });
+    try { res.json({ questions: await parseQuestionsFile(buf, b.fileName) }); }
+    catch (e) { res.status(400).json({ error: e.message }); }
   }));
 
   api.get('/qr', wrap(async (req, res) => {

@@ -26,7 +26,7 @@ test('cleanQuiz: normalizes and caps everything', () => {
   const q = cleanQuiz({ title: '   ', color: 'red', shuffle: 'yes', questions: Array(1200).fill({ type: 'weird', text: 'x'.repeat(999), options: ['a'], correct: 9, time: 9999, double: true, video: 'javascript:x' }) });
   assert.equal(q.title, 'חידון ללא שם');
   assert.equal(q.color, ''); assert.equal(q.shuffle, false);
-  assert.equal(q.questions.length, MAX_QUESTIONS);
+  assert.equal(q.questions.length, Math.min(1200, MAX_QUESTIONS));
   const x = q.questions[0];
   assert.deepEqual([x.type, x.text.length, x.correct, x.time, x.video, x.double], ['quiz', 300, 0, 300, '', true]);
   assert.deepEqual(x.options, ['a', '', '', '']);

@@ -71,7 +71,7 @@
     <label for="quiz-title">שם החידון</label>
     <input id="quiz-title" maxlength="100">
     <details class="settings-box">
-      <summary>⚙️ הגדרות החידון: מעבר אוטומטי, ערבוב, צבע ולוגו</summary>
+      <summary>⚙️ הגדרות החידון: מעבר אוטומטי, שיטת ניקוד, קבוצות, הדחה, צלילים, צבע ולוגו</summary>
       <div class="row settings">
         <div>
           <label for="auto-advance">⏭️ מעבר אוטומטי לשאלה הבאה</label>
@@ -107,6 +107,30 @@
           </div>
         </div>
       </div>
+      <h3 class="settings-h">🎮 מצבי משחק (הכול לא חובה)</h3>
+      <div class="row settings">
+        <div>
+          <label for="scoring">🏁 שיטת ניקוד</label>
+          <select id="scoring">
+            <option value="speed">לפי מהירות: מי שעונה מהר מקבל יותר (500-1000)</option>
+            <option value="fixed">ניקוד קבוע: 1000 לכל תשובה נכונה</option>
+            <option value="first">הזריז מנצח: רק הראשון שעונה נכון מקבל נקודות</option>
+          </select>
+        </div>
+        <div>
+          <label for="teams">👥 משחק קבוצות</label>
+          <select id="teams">
+            <option value="0">בלי קבוצות</option>
+            <option value="2">2 קבוצות</option><option value="3">3 קבוצות</option><option value="4">4 קבוצות</option>
+            <option value="5">5 קבוצות</option><option value="6">6 קבוצות</option><option value="7">7 קבוצות</option><option value="8">8 קבוצות</option>
+          </select>
+        </div>
+      </div>
+      <div class="row settings">
+        <label class="check shrink" title="+100 על התשובה השנייה ברצף, +200 על השלישית... עד +500"><input type="checkbox" id="streak"> 🔥 בונוס רצף תשובות נכונות</label>
+        <label class="check shrink" title="מי שטועה או לא עונה יוצא וממשיך לצפות. אם כולם טעו - אף אחד לא יוצא"><input type="checkbox" id="elimination"> 🚪 משחק הדחה</label>
+        <label class="check shrink" title="טיק-טק בשניות האחרונות, גונג בחשיפת התשובה ומחיאות כפיים בסיום"><input type="checkbox" id="sounds"> 🔊 צלילים במסך המשחק</label>
+      </div>
     </details>
   </div>
 
@@ -114,12 +138,17 @@
     <div class="row" style="margin-bottom:10px">
       <h2 style="margin:0">פריטים <span class="muted" id="q-count"></span></h2>
       <button class="shrink secondary small" id="toggle-all" type="button">פתיחת הכול</button>
+      <button class="shrink secondary" id="xl-import" type="button" title="קובץ Excel או CSV: שאלה, תשובה 1-4, תשובה נכונה, זמן">📥 ייבוא שאלות מ-Excel</button>
+      <input type="file" id="xl-file" accept=".xlsx,.csv,.txt" class="hidden">
+      <button class="shrink secondary small" id="xl-sample" type="button">⬇️ קובץ לדוגמה</button>
       <button class="shrink ai-btn" id="ai-open">✨ יצירת שאלות ב-AI</button>
     </div>
     <div id="q-list"></div>
     <div id="q-empty" class="empty hidden">אין עדיין פריטים. הוסף שאלה, סקר או שקופית, או צור שאלות ב-AI.</div>
     <div class="row">
       <button id="add-q" class="secondary">❓ שאלה</button>
+      <button id="add-tf" class="secondary">✅ נכון / לא נכון</button>
+      <button id="add-number" class="secondary">🔢 ניחוש מספר</button>
       <button id="add-poll" class="secondary">📊 סקר</button>
       <button id="add-slide" class="secondary">🖼️ שקופית (תמונה / סרטון / ברכה)</button>
     </div>
@@ -227,6 +256,30 @@
   </form>
 </dialog>
 
+<!-- ===== עוזר AI לשאלה בודדת ===== -->
+<dialog id="assist-dialog">
+  <form method="dialog">
+    <h2>✨ עזרה מ-AI לשאלה הזו</h2>
+    <div class="radios col">
+      <label><input type="radio" name="as-mode" value="fill" checked> <b>השלמת תשובות</b> - כתבתי שאלה (ואולי את התשובה הנכונה), ה-AI ימלא תשובות שגויות</label>
+      <label><input type="radio" name="as-mode" value="rephrase"> <b>ניסוח מחדש</b> - אותה שאלה, ניסוח ברור ומעניין יותר</label>
+      <label><input type="radio" name="as-mode" value="new"> <b>שאלה חדשה</b> - ה-AI יכתוב שאלה חדשה בנושא שאבחר</label>
+    </div>
+    <div id="as-topic-box" class="hidden">
+      <label for="as-topic">נושא</label>
+      <input id="as-topic" maxlength="200" placeholder="למשל: חנוכה">
+      <label for="as-level">רמת קושי</label>
+      <select id="as-level"><option value="easy">קל</option><option value="medium" selected>בינוני</option><option value="hard">קשה</option></select>
+    </div>
+    <p id="as-err" class="err"></p>
+    <div class="row" style="margin-top:14px">
+      <button id="as-go" type="button">✨ יצירה</button>
+      <button id="as-cancel" type="button" class="shrink secondary">ביטול</button>
+    </div>
+    <div id="as-busy" class="center hidden" style="margin-top:14px"><div class="spinner dark"></div><p>חושב...</p></div>
+  </form>
+</dialog>
+
 <!-- ===== בחירה מספריית המדיה ===== -->
 <dialog id="pick-dialog" class="wide">
   <h2>בחירה מספריית המדיה</h2>
@@ -249,6 +302,7 @@
     <div class="qr-box"><img id="lobby-qr" alt="קוד QR להצטרפות"><p>או סרקו</p></div>
   </div>
   <p style="font-size:1.4rem;margin-top:16px"><span id="lobby-count">0</span> משתתפים</p>
+  <div class="team-cols hidden" id="lobby-teams"></div>
   <div class="players" id="lobby-players"></div>
   <p class="hint">לחיצה על שם מוציאה את המשתתף</p>
   <div style="margin-top:24px" class="row">
@@ -268,7 +322,12 @@
   <div class="q-text" id="q-text"></div>
   <div id="q-media" class="q-media"></div>
   <div class="opts" id="q-opts"></div>
-  <div class="center" style="margin-top:20px"><button id="q-skip" class="secondary">הצגת התשובה עכשיו</button></div>
+  <div id="q-numhint" class="num-hint hidden">🔢 כתבו מספר בטלפון</div>
+  <div id="q-note" class="host-note hidden"></div>
+  <div class="center row" style="margin-top:20px;max-width:600px;margin-inline:auto">
+    <button id="q-skip" class="secondary">הצגת התשובה עכשיו</button>
+    <button id="q-note-btn" class="shrink secondary hidden" title="הערות למנחה (N)">📝 הערות</button>
+  </div>
 </div>
 
 <!-- ===== שקופית ===== -->
@@ -278,6 +337,7 @@
   <div id="slide-auto" class="auto-box hidden"><span id="slide-auto-text"></span></div>
   <div class="row" style="margin-top:20px;max-width:600px;margin-inline:auto">
     <button id="slide-next" class="big">הבא ⬅️</button>
+    <button class="shrink secondary pause-btn" title="מסך הפסקה (B)">☕ הפסקה</button>
   </div>
 </div>
 
@@ -286,6 +346,15 @@
   <div class="q-text" id="rev-text"></div>
   <div class="bars" id="rev-bars"></div>
   <div class="opts" id="rev-opts"></div>
+  <div id="rev-number" class="rev-number hidden">
+    <div class="big-num" id="rev-num"></div>
+    <ol class="board" id="rev-closest"></ol>
+  </div>
+  <div id="rev-elim" class="elim-line hidden"></div>
+  <div id="rev-teams-box" class="hidden">
+    <h2 class="center" style="margin-top:24px">👥 הקבוצות</h2>
+    <div class="team-bars" id="rev-teams"></div>
+  </div>
   <div id="rev-board-box">
     <h2 class="center" style="margin-top:30px">🏅 טבלת המובילים</h2>
     <ol class="board" id="rev-board"></ol>
@@ -297,6 +366,8 @@
   <div class="center row" style="margin-top:20px;max-width:700px;margin-inline:auto">
     <button id="rev-next" class="big">הבא ⬅️</button>
     <button id="rev-top" class="shrink secondary" title="10 המובילים (T)">🏆 10 המובילים</button>
+    <button class="shrink secondary pause-btn" title="מסך הפסקה (B)">☕ הפסקה</button>
+    <button class="shrink secondary draw-btn" title="הגרלת פרס">🎁 הגרלה</button>
     <button id="rev-end" class="shrink secondary">סיום המשחק</button>
   </div>
 </div>
@@ -310,14 +381,45 @@
   </div>
 </div>
 
+<!-- ===== מסך הפסקה ===== -->
+<div id="pause-overlay" class="overlay solid hidden">
+  <div class="overlay-in center">
+    <div class="pause-icon">☕</div>
+    <h1>הפסקה</h1>
+    <p class="pause-msg" id="pause-msg"></p>
+    <button id="pause-end" class="big" style="max-width:360px;margin-top:20px">▶️ ממשיכים</button>
+  </div>
+</div>
+
+<!-- ===== הגרלה ===== -->
+<div id="draw-overlay" class="overlay solid hidden">
+  <div class="overlay-in center">
+    <h1>🎁 הגרלה</h1>
+    <div class="draw-name" id="draw-name"></div>
+    <p class="hint" id="draw-pool"></p>
+    <label class="check" style="justify-content:center"><input type="checkbox" id="draw-scorers" checked> רק מי שצבר נקודות</label>
+    <label class="check" style="justify-content:center"><input type="checkbox" id="draw-exclude" checked> בלי זוכים קודמים</label>
+    <div class="row" style="max-width:480px;margin:16px auto 0">
+      <button id="draw-go" class="big">🎲 הגרלה</button>
+      <button id="draw-close" class="shrink secondary">סגירה</button>
+    </div>
+  </div>
+</div>
+<canvas id="confetti" class="confetti"></canvas>
+
 <!-- ===== סיום ===== -->
 <div id="v-end" class="wrap game-view center hidden">
   <h1>🏆 המנצחים</h1>
+  <div id="end-teams-box" class="hidden">
+    <h2>👥 הקבוצה המנצחת: <span id="end-team-win"></span></h2>
+    <div class="team-bars" id="end-teams"></div>
+  </div>
   <div class="podium" id="podium"></div>
   <ol class="board" id="end-board" start="4"></ol>
   <div class="row" style="margin-top:30px;max-width:760px;margin-inline:auto">
     <button id="end-csv">⬇️ דוח תוצאות (Excel)</button>
     <button id="end-cert" class="secondary">🏅 תעודות למנצחים</button>
+    <button class="secondary draw-btn">🎁 הגרלת פרס</button>
     <button id="end-back" class="secondary">חזרה לעורך</button>
   </div>
 </div>

@@ -1,0 +1,255 @@
+// בדיקות למצבי משחק: נכון/לא נכון, ניחוש מספר, שיטות ניקוד, רצף, הדחה, קבוצות, הפסקה, הגרלה, AI לשאלה, ייבוא שאלות
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ExcelJS = require('exceljs');
+const { io: ioc } = require('socket.io-client');
+const { createApp } = require('../server');
+const { rowsToQuestions } = require('../lib/import');
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function start(extra = {}, opts = {}) {
+  const env = { ADMIN_PASSWORD: 'pw', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_TTS: 'yes', YEMOT_HOLD_MS: '300', ...extra };
+  const ctx = await createApp(env, { log: { log() {}, error() {} }, ...opts });
+  await new Promise(r => ctx.server.listen(0, r));
+  ctx.url = 'http://127.0.0.1:' + ctx.server.address().port;
+  const r = await fetch(ctx.url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":"admin","password":"pw"}' });
+  ctx.cookie = r.headers.get('set-cookie').split(';')[0];
+  ctx.http = async (method, url, body) => {
+    const res = await fetch(ctx.url + url, { method, headers: { 'Content-Type': 'application/json', cookie: ctx.cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  ctx.sockets = [];
+  ctx.close = async () => { ctx.sockets.forEach(s => s.close()); ctx.io.close(); await new Promise(r => ctx.server.close(r)); };
+  return ctx;
+}
+function connect(ctx, cookie) {
+  const s = ioc(ctx.url, { forceNew: true, transports: ['websocket'], extraHeaders: cookie ? { cookie } : {} });
+  ctx.sockets.push(s);
+  return new Promise(r => s.on('connect', () => r(s)));
+}
+const emit = (s, ev, data) => new Promise(r => s.emit(ev, data, r));
+const once = (s, ev, ms = 6000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout ' + ev)), ms); s.once(ev, d => { clearTimeout(t); res(d); }); });
+async function game(ctx, quiz) {
+  const q = (await ctx.http('POST', '/api/quizzes', { title: 'מצבים', ...quiz })).body;
+  const host = await connect(ctx, ctx.cookie);
+  const r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
+  assert.ok(r.code, JSON.stringify(r));
+  return { host, code: r.code, created: r };
+}
+async function join(ctx, code, name, extra = {}) {
+  const s = await connect(ctx);
+  const r = await emit(s, 'player:join', { code, name, playerKey: 'k-' + name, ...extra });
+  s.res = r;
+  return s;
+}
+async function ask(host, players, answers) {
+  const q = once(host, 'question'); host.emit('host:next'); await q;
+  const rev = once(host, 'reveal');
+  const results = players.map(p => once(p, 'result'));
+  players.forEach((p, i) => { if (answers[i] !== undefined) p.emit('player:answer', answers[i]); });
+  return { reveal: await rev, results: await Promise.all(results) };
+}
+
+test('true/false and guess-a-number questions (browser + phone)', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { questions: [
+      { type: 'tf', text: 'ירושלים היא בירת ישראל', correct: 0, time: 20 },
+      { type: 'number', text: 'באיזו שנה קמה המדינה?', answerNum: 1948, tolerance: 20, time: 20 },
+    ] });
+    const a = await join(ctx, code, 'א'); const b = await join(ctx, code, 'ב');
+    let r = await ask(host, [a, b], [{ choice: 0 }, { choice: 1 }]);
+    assert.deepEqual(r.reveal.counts.slice(0, 2), [1, 1]);
+    assert.ok(r.results[0].correct && !r.results[1].correct);
+    // ניחוש מספר: טלפון + דפדפן
+    const callId = 'n1';
+    const y = p => fetch(ctx.url + '/api/yemot?' + new URLSearchParams({ ApiCallId: callId, ApiPhone: '0501231234', ...p })).then(x => x.text());
+    await y({}); await y({ code0: code });
+    const pq = y({ w1: 'None' });
+    const q = once(host, 'question'); host.emit('host:next');
+    const hq = await q;
+    assert.equal(hq.type, 'number'); assert.deepEqual(hq.options, []);
+    const phoneAsk = await pq;
+    assert.match(phoneAsk, /הקישו את המספר/);
+    assert.match(phoneAsk, /,no,9,1,\d+,No,yes,yes,,0123456789,/);
+    const field = phoneAsk.split('=')[2].split(',')[0];
+    const rev = once(host, 'reveal');
+    a.emit('player:answer', { value: 1948 });
+    b.emit('player:answer', { value: '1958' });
+    const phoneRes = y({ [field]: '1938' });
+    r = await rev;
+    assert.equal(r.answerNum, 1948);
+    assert.equal(r.closest[0].name, 'א');
+    assert.ok(r.closest[0].points > r.closest[1].points);
+    assert.match(await phoneRes, /הניחוש שלכם\.t-1938\.t-התשובה הנכונה היא\.t-1948/);
+    // לא מספר - נדחה
+    const room = ctx.game.rooms.get(code);
+    assert.equal(room.players.get('k-ב').answers[1].choice, 1958);
+  } finally { await ctx.close(); }
+});
+
+test('scoring modes: fixed 1000, and "first correct only"', async () => {
+  const ctx = await start();
+  try {
+    let g = await game(ctx, { scoring: 'fixed', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    let a = await join(ctx, g.code, 'א'); let b = await join(ctx, g.code, 'ב');
+    let r = await ask(g.host, [a, b], [{ choice: 0 }, { choice: 0 }]);
+    assert.deepEqual(r.results.map(x => x.points), [1000, 1000]);
+    g = await game(ctx, { scoring: 'first', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    a = await join(ctx, g.code, 'ג'); b = await join(ctx, g.code, 'ד');
+    const q = once(g.host, 'question'); g.host.emit('host:next'); await q;
+    const rev = once(g.host, 'reveal');
+    const ra = once(a, 'result'), rb = once(b, 'result');
+    a.emit('player:answer', { choice: 0 }); await sleep(50); b.emit('player:answer', { choice: 0 });
+    await rev;
+    assert.deepEqual([(await ra).points, (await rb).points], [1000, 0]);
+  } finally { await ctx.close(); }
+});
+
+test('streak bonus grows with consecutive correct answers and resets on a miss', async () => {
+  const ctx = await start();
+  try {
+    const qs = Array.from({ length: 4 }, () => ({ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }));
+    const { host, code } = await game(ctx, { streak: true, scoring: 'fixed', questions: qs });
+    const a = await join(ctx, code, 'א');
+    const got = [];
+    for (const ans of [0, 0, 0, 1]) { const r = await ask(host, [a], [{ choice: ans }]); got.push([r.results[0].points, r.results[0].bonus, r.results[0].streak]); }
+    assert.deepEqual(got, [[1000, 0, 1], [1100, 100, 2], [1200, 200, 3], [0, 0, 0]]);
+  } finally { await ctx.close(); }
+});
+
+test('elimination: wrong answers are out, out players only watch, nobody out if all wrong, late joiners watch', async () => {
+  const ctx = await start();
+  try {
+    const qs = Array.from({ length: 3 }, () => ({ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }));
+    const { host, code } = await game(ctx, { elimination: true, questions: qs });
+    const a = await join(ctx, code, 'א'); const b = await join(ctx, code, 'ב'); const c = await join(ctx, code, 'ג');
+    let r = await ask(host, [a, b, c], [{ choice: 0 }, { choice: 1 }, { choice: 0 }]);
+    assert.deepEqual([r.reveal.survivors, r.reveal.outNow], [2, 1]);
+    assert.equal(r.results[1].justOut, true);
+    assert.equal(r.reveal.leaderboard[2].out, true, 'out players at the bottom');
+    // שאלה 2: ב צופה בלבד, לא מקבל שאלה; כולם טועים -> אף אחד לא נפסל
+    const watch = once(b, 'watching');
+    const q = once(host, 'question'); host.emit('host:next');
+    assert.equal((await q).index, 1);
+    await watch;
+    b.emit('player:answer', { choice: 0 });
+    const rev = once(host, 'reveal');
+    a.emit('player:answer', { choice: 1 }); c.emit('player:answer', { choice: 1 });
+    r = await rev;
+    assert.equal(r.survivors, 2, 'all remaining were wrong -> nobody eliminated');
+    assert.equal(r.total, 2, 'out player could not answer');
+    const late = await join(ctx, code, 'מאוחר');
+    assert.equal(late.res.eliminated, true);
+  } finally { await ctx.close(); }
+});
+
+test('teams: names before joining, choose or auto-balance, team score is the average', async () => {
+  const ctx = await start();
+  try {
+    const { host, code, created } = await game(ctx, { teams: 2, scoring: 'fixed', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    assert.deepEqual(created.settings.teamNames, ['האדומים', 'הכחולים']);
+    const peekS = await connect(ctx);
+    const peek = await emit(peekS, 'player:peek', { code });
+    assert.deepEqual(peek.teams, ['האדומים', 'הכחולים']); assert.ok(peek.emojis.length > 10);
+    const a = await join(ctx, code, 'א', { team: 1, emoji: '🦁' });
+    assert.equal(a.res.team, 'הכחולים'); assert.equal(a.res.emoji, '🦁');
+    const b = await join(ctx, code, 'ב'); const c = await join(ctx, code, 'ג');
+    assert.equal(b.res.team, 'האדומים', 'auto-balanced to the smaller team');
+    const r = await ask(host, [a, b, c], [{ choice: 0 }, { choice: 0 }, { choice: 1 }]);
+    const teams = r.reveal.teams;
+    assert.deepEqual(teams.map(t => [t.name, t.members, t.score]), [['הכחולים', 1, 1000], ['האדומים', 2, 500]]);
+    assert.equal(r.results[0].team.rank, 1);
+  } finally { await ctx.close(); }
+});
+
+test('pause screen between questions, prize draw, host notes, rank arrows', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { autoAdvance: 3, scoring: 'fixed', questions: [
+      { text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20, note: 'לספר על ההיסטוריה' },
+      { text: 'ש2', options: ['א', 'ב'], correct: 1, time: 20, double: true },
+      { text: 'ש3', options: ['א', 'ב'], correct: 0, time: 20 },
+    ] });
+    const a = await join(ctx, code, 'א'); const b = await join(ctx, code, 'ב');
+    const q = once(host, 'question'); host.emit('host:next');
+    assert.equal((await q).note, 'לספר על ההיסטוריה');
+    assert.match((await emit(host, 'host:pause', { on: true })).error, /בין השאלות/);
+    const rev = once(host, 'reveal');
+    a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 1 });
+    await rev;
+    // הפסקה: המשתתפים מקבלים מסך הפסקה והמעבר האוטומטי נעצר
+    const pa = once(a, 'pause');
+    assert.deepEqual(await emit(host, 'host:pause', { on: true, message: 'חוזרים בעוד 5 דקות' }), { ok: true });
+    assert.deepEqual(await pa, { on: true, message: 'חוזרים בעוד 5 דקות' });
+    let moved = false; host.once('question', () => { moved = true; });
+    host.emit('host:next');
+    await sleep(3500);
+    assert.equal(moved, false, 'no advance while paused');
+    await emit(host, 'host:pause', { on: false });
+    const q2 = await once(host, 'question', 5000);
+    assert.equal(q2.index, 1);
+    const rev2 = once(host, 'reveal');
+    a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 1 });
+    const r2 = await rev2;
+    assert.deepEqual(r2.leaderboard.map(x => [x.name, x.move]), [['ב', 1], ['א', -1]], 'ב moved up, א moved down');
+    // הגרלה
+    let wonA = false, wonB = false;
+    a.once('won', () => { wonA = true; }); b.once('won', () => { wonB = true; });
+    const d = await emit(host, 'host:draw', { onlyScorers: true });
+    assert.ok(['א', 'ב'].includes(d.winner)); assert.equal(d.pool, 2);
+    await sleep(300);
+    assert.deepEqual([wonA, wonB], [d.winner === 'א', d.winner === 'ב'], 'only the winner is told');
+    assert.match((await emit(host, 'host:draw', { exclude: ['א', 'ב'] })).error, /אין משתתפים/);
+  } finally { await ctx.close(); }
+});
+
+test('AI assistant for a single question: fill answers keeps the text and correct answer; new; rephrase', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body); calls.push(body.contents[0].parts[0].text);
+    const qs = [{ question: 'נוסח אחר לגמרי', options: ['1948', '1950', '1967', '1973'], correct_index: 0 }];
+    return { status: 200, ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(qs) }] } }] }) };
+  };
+  const ctx = await start({ GEMINI_API_KEY: 'k' }, { fetchImpl });
+  try {
+    let r = await ctx.http('POST', '/api/ai/assist', { mode: 'fill', text: 'באיזו שנה קמה המדינה?', answer: '1948' });
+    assert.equal(r.body.question.text, 'באיזו שנה קמה המדינה?', 'keeps the user text');
+    assert.equal(r.body.question.options[r.body.question.correct], '1948');
+    assert.match(calls[0], /התשובה הנכונה היא בדיוק: "1948"/);
+    r = await ctx.http('POST', '/api/ai/assist', { mode: 'fill', text: 'שאלה', answer: 'תשובה שלא ברשימה' });
+    assert.equal(r.body.question.options[r.body.question.correct], 'תשובה שלא ברשימה');
+    r = await ctx.http('POST', '/api/ai/assist', { mode: 'new', topic: 'חנוכה', avoid: 'שאלה קודמת' });
+    assert.equal(r.body.question.text, 'נוסח אחר לגמרי'); assert.match(calls[2], /חנוכה/); assert.match(calls[2], /שאלה קודמת/);
+    r = await ctx.http('POST', '/api/ai/assist', { mode: 'rephrase', text: 'מתי קמה המדינה' });
+    assert.match(calls[3], /נסח מחדש/);
+    assert.equal((await ctx.http('POST', '/api/ai/assist', { mode: 'fill', text: '' })).status, 400);
+    assert.equal((await ctx.http('POST', '/api/ai/assist', { mode: 'new', topic: '' })).status, 400);
+  } finally { await ctx.close(); }
+});
+
+test('import questions from Excel and CSV (all types)', async () => {
+  assert.deepEqual(rowsToQuestions([['ירושלים היא בירה', 'נכון', 'לא נכון', '', '', '1']]).map(q => [q.type, q.correct]), [['tf', 0]]);
+  const ctx = await start();
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('שאלות');
+    ws.addRow(['זמן', 'שאלה', 'תשובה 1', 'תשובה 2', 'תשובה 3', 'תשובה 4', 'תשובה נכונה']);
+    ws.addRow([15, 'כמה ספרים בתנ"ך?', '22', '24', '39', '', 2]);
+    ws.addRow(['', 'מהי בירת ישראל?', 'חיפה', 'ירושלים', '', '', 'ירושלים']);
+    ws.addRow(['', 'מה אתם מעדיפים?', 'לביבות', 'סופגניות', '', '', 'סקר']);
+    ws.addRow(['', 'באיזו שנה קמה המדינה?', '', '', '', '', 1948]);
+    ws.addRow(['', '', 'שורה בלי שאלה', '', '', '', '']);
+    const data = Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
+    const r = await ctx.http('POST', '/api/questions/import', { fileName: 'q.xlsx', data });
+    assert.deepEqual(r.body.questions.map(q => [q.type, q.text.slice(0, 6), q.correct, q.time]),
+      [['quiz', 'כמה ספ', 1, 15], ['quiz', 'מהי בי', 1, 20], ['poll', 'מה אתם', 0, 20], ['number', 'באיזו ', 0, 20]]);
+    assert.equal(r.body.questions[3].answerNum, 1948);
+    const csv = Buffer.from('﻿שאלה,תשובה 1,תשובה 2,נכונה\nכמה ימים בשבוע?,6,7,2\n').toString('base64');
+    assert.equal((await ctx.http('POST', '/api/questions/import', { fileName: 'q.csv', data: csv })).body.questions[0].correct, 1);
+    assert.equal((await ctx.http('POST', '/api/questions/import', { fileName: 'q.csv', data: Buffer.from('x').toString('base64') })).status, 400);
+  } finally { await ctx.close(); }
+});

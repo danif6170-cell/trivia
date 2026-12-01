@@ -219,3 +219,64 @@ table.report th { background: #f3f4f6; max-width: 220px; overflow: hidden; text-
 .q-item.dragging { opacity: .4; }
 .q-item.drop-target { border-color: var(--accent); box-shadow: 0 0 0 3px #ffe8a3; }
 @media (max-width: 700px) { .q-sum-meta { display: none; } }
+
+/* ===== מצבי משחק (גרסה 3.1) ===== */
+.settings-h { margin: 18px 0 4px; font-size: 1.05rem; }
+.radios.col { flex-direction: column; align-items: stretch; }
+.radios.col label { margin: 6px 0; align-items: flex-start; line-height: 1.4; }
+.radios.col input { margin-top: 4px; }
+.note-input { min-height: 0; font-size: .95rem; }
+.ai-btn.small { padding: 4px 10px; }
+/* צבעי קבוצות */
+.t0 { --tc: #e21b3c; } .t1 { --tc: #1368ce; } .t2 { --tc: #d89e00; } .t3 { --tc: #26890c; }
+.t4 { --tc: #864cbf; } .t5 { --tc: #f97316; } .t6 { --tc: #ec4899; } .t7 { --tc: #0ea5e9; }
+.chip.tb { box-shadow: inset 0 -4px 0 var(--tc); }
+.team-cols { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 10px 0; }
+.team-col { background: var(--tc); color: #fff; border-radius: 14px; padding: 10px 18px; display: flex; flex-direction: column; align-items: center; min-width: 110px; }
+.team-col b { font-size: 1.3rem; }
+.team-bars { max-width: 700px; margin: 0 auto; }
+.team-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-weight: 700; font-size: 1.25rem; }
+.team-row .tname { flex: 0 0 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-row .tbar { flex: 1; background: rgba(255,255,255,.15); border-radius: 10px; height: 26px; overflow: hidden; }
+.team-row .tfill { height: 100%; background: var(--tc); border-radius: 10px; transition: width .8s; }
+.team-row .tscore { flex: 0 0 70px; text-align: left; }
+.tdot { display: inline-block; background: var(--tc); color: #fff; font-size: .75rem; padding: 2px 8px; border-radius: 10px; margin-right: 8px; vertical-align: middle; }
+/* טבלת מובילים: חצים, רצף, הודח */
+.board li .bname { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.board li .bscore { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.move { font-size: .9rem; padding: 2px 8px; border-radius: 10px; color: #fff; }
+.move.up { background: #16a34a; } .move.down { background: #dc2626; }
+.streak { font-size: .9rem; margin-right: 6px; }
+.outtag { font-size: .8rem; background: #6b7280; color: #fff; padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+.board li.out { opacity: .55; }
+/* ניחוש מספר */
+.num-hint { text-align: center; font-size: 2rem; font-weight: 800; margin: 30px 0; opacity: .9; }
+.rev-number { text-align: center; margin: 10px 0 20px; }
+.big-num { font-size: clamp(4rem, 14vw, 9rem); font-weight: 900; color: var(--accent); line-height: 1; margin-bottom: 18px; }
+.elim-line { text-align: center; font-size: 1.4rem; font-weight: 800; margin: 14px 0; }
+/* הערות למנחה */
+.host-note { max-width: 800px; margin: 16px auto 0; background: #fff7d6; color: #5b4500; padding: 14px 18px; border-radius: 12px; font-size: 1.15rem; white-space: pre-wrap; }
+/* הפסקה והגרלה */
+.overlay.solid { cursor: default; }
+.pause-icon { font-size: 6rem; }
+.pause-msg { font-size: 2rem; font-weight: 700; margin-top: 10px; }
+.draw-name { font-size: clamp(2.2rem, 7vw, 4.5rem); font-weight: 900; min-height: 1.4em; margin: 24px 0 8px; }
+.draw-name.winner { color: var(--accent); animation: pop .6s ease-out; }
+@keyframes pop { 0% { transform: scale(.5); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.overlay .check { color: #fff; margin: 6px 0; }
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 90; display: none; }
+.confetti.on { display: block; }
+
+/* ===== טלפון השחקן ===== */
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; }
+.emoji-grid button { font-size: 1.5rem; padding: 6px 0; background: #f1f3f9; border: 2px solid transparent; border-radius: 10px; min-height: 0; }
+.emoji-grid button.sel { border-color: var(--accent, #f5b400); background: #fff7d6; }
+.team-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.team-pick button { flex: 1 1 40%; background: var(--tc); color: #fff; border: 3px solid transparent; min-height: 0; padding: 10px; }
+.team-pick button.sel { border-color: #111; }
+.num-input { font-size: 2.4rem; text-align: center; direction: ltr; padding: 14px; }
+body.res-good { background: #15803d; }
+body.res-bad { background: #b91c1c; }
+body.res-good .status, body.res-bad .status { color: #fff; }
+.res-extra { font-size: 1.2rem; font-weight: 700; margin-top: 10px; }
+@media (max-width: 600px) { .team-row .tname { flex-basis: 110px; font-size: 1rem; } .emoji-grid { grid-template-columns: repeat(6, 1fr); } }

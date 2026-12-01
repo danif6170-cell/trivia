@@ -19,6 +19,14 @@
       <input id="code" inputmode="numeric" maxlength="4" placeholder="1234" style="font-size:1.8rem;text-align:center;letter-spacing:8px">
       <label for="name">השם שלך</label>
       <input id="name" maxlength="20" placeholder="איך יקראו לך במשחק?">
+      <div id="pick-box" class="hidden">
+        <label>בחרו דמות</label>
+        <div class="emoji-grid" id="emoji-grid"></div>
+        <div id="team-box" class="hidden">
+          <label>באיזו קבוצה אתם?</label>
+          <div class="team-pick" id="team-pick"></div>
+        </div>
+      </div>
       <p id="join-err" style="color:#b91c1c;margin-top:10px;font-weight:600"></p>
       <button id="join-btn" style="width:100%;margin-top:14px" class="big">כניסה</button>
     </div>
@@ -36,6 +44,10 @@
     <div class="topbar"><span id="q-num"></span><span id="q-time" style="font-weight:800"></span></div>
     <div id="q-text" style="font-size:1.3rem;font-weight:700;margin-bottom:14px;text-align:center"></div>
     <div class="opts" id="q-opts"></div>
+    <div id="q-num-box" class="hidden">
+      <input id="q-num-in" class="num-input" type="text" inputmode="decimal" autocomplete="off" placeholder="?" aria-label="התשובה שלך (מספר)">
+      <button id="q-num-send" class="big" style="width:100%;margin-top:12px">שליחה</button>
+    </div>
   </div>
 
   <!-- תוצאה -->
@@ -43,6 +55,7 @@
     <span class="icon" id="res-icon"></span>
     <div id="res-title"></div>
     <div id="res-sub" style="font-size:1.1rem;font-weight:400;margin-top:12px"></div>
+    <div id="res-extra" class="res-extra"></div>
   </div>
 
 </div>
