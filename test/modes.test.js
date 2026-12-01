@@ -33,7 +33,7 @@ function connect(ctx, cookie) {
 const emit = (s, ev, data) => new Promise(r => s.emit(ev, data, r));
 const once = (s, ev, ms = 6000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout ' + ev)), ms); s.once(ev, d => { clearTimeout(t); res(d); }); });
 async function game(ctx, quiz) {
-  const q = (await ctx.http('POST', '/api/quizzes', { title: 'מצבים', ...quiz })).body;
+  const q = (await ctx.http('POST', '/api/quizzes', { title: 'מצבים', revealWhen: 'all', ...quiz })).body;
   const host = await connect(ctx, ctx.cookie);
   const r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
   assert.ok(r.code, JSON.stringify(r));
@@ -303,5 +303,25 @@ test('team analytics in the game report + choosing a team by phone', async () =>
     assert.deepEqual(byName['ב-קבוצה'].perQuestion, [50, 50]);
     assert.ok(byName['א-קבוצה'].color.startsWith('#'));
     assert.equal(r.players.find(p => p.name === 'ג').team, 'ב-קבוצה');
+  } finally { await ctx.close(); }
+});
+
+test('reveal timing: by default the answer is revealed only when time runs out, even if everyone answered', async () => {
+  const ctx = await start();
+  try {
+    const q = (await ctx.http('POST', '/api/quizzes', { title: 'זמן', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 3 }] })).body;
+    assert.equal(q.revealWhen, 'time');
+    const host = await connect(ctx, ctx.cookie);
+    const { code } = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
+    const a = await join(ctx, code, 'א'); const b = await join(ctx, code, 'ב');
+    const qq = once(host, 'question'); host.emit('host:next'); await qq;
+    let revealed = false; host.once('reveal', () => { revealed = true; });
+    const t0 = Date.now();
+    a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 1 });
+    await sleep(1200);
+    assert.equal(revealed, false, 'no early reveal: nobody can hear the answer and tell others');
+    const r = await once(a, 'result', 5000);
+    assert.ok(Date.now() - t0 >= 2000); assert.equal(r.correct, true);
+    // המנחה יכול לחשוף ידנית בכל רגע
   } finally { await ctx.close(); }
 });

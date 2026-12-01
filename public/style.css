@@ -511,3 +511,5 @@ td.acts { white-space: normal; }
 #ai-bar { height: 100%; width: 0; background: linear-gradient(90deg, #a855f7, #6366f1, #06b6d4); border-radius: 999px; transition: width .4s; }
 .quick-counts { display: flex; gap: 4px; margin-top: 6px; }
 .quick-counts button { flex: 1; padding: 4px 0; font-size: .85rem; background: #eef0f7 !important; color: #333 !important; box-shadow: none !important; border-radius: 8px; }
+/* כולם ענו - כפתור החשיפה מהבהב */
+.pulse-btn { background: linear-gradient(135deg, #52e5a2, #0f9d7a) !important; color: #fff !important; animation: pulse 1.2s infinite; }

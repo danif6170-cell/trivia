@@ -150,6 +150,7 @@ function renderSettings() {
   $('fixed-code').value = quiz.fixedCode || '';
   $('brand-color').value = quiz.color || '#1d2b53';
   $('scoring').value = quiz.scoring || 'speed';
+  $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
   $('streak').checked = !!quiz.streak;
@@ -174,7 +175,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -496,6 +497,7 @@ $('fixed-code').oninput = e => {
 $('fixed-code').onblur = e => { if (e.target.value.length !== 4 && e.target.value) { toast('הקוד צריך להיות 4 ספרות'); e.target.value = quiz.fixedCode || ''; } };
 $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
+$('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1203,7 +1205,12 @@ function connectSocket() {
   socket.on('players', renderPlayers);
   socket.on('question', onQuestion);
   socket.on('slide', onSlide);
-  socket.on('answered', a => { $('q-answered').textContent = a.answered; $('q-total').textContent = a.playerCount; });
+  socket.on('answered', a => {
+    $('q-answered').textContent = a.answered; $('q-total').textContent = a.playerCount;
+    const all = a.playerCount > 0 && a.answered >= a.playerCount;
+    $('q-skip').classList.toggle('pulse-btn', all);
+    if (all) $('q-skip').textContent = '✓ כולם ענו - ' + (lastQuestion && lastQuestion.type === 'poll' ? 'הצגת התוצאות' : 'הצגת התשובה');
+  });
   socket.on('reveal', onReveal);
   socket.on('auto', a => onAuto(a));
   socket.on('ended', onEnded);
@@ -1356,6 +1363,7 @@ function onQuestion(q) {
   renderMedia($('q-media'), q.image, q.video, true);
   renderOpts($('q-opts'), q.options);
   $('q-skip').textContent = q.type === 'poll' ? 'הצגת התוצאות עכשיו' : 'הצגת התשובה עכשיו';
+  $('q-skip').classList.remove('pulse-btn');
   const end = Date.now() + q.remainingMs;
   clearInterval(timerInt);
   const tick = () => {

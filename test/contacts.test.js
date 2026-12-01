@@ -72,7 +72,7 @@ test('import from a real Excel file; caller on the list appears by name; lists a
     assert.deepEqual((await ctx.http('GET', '/api/contacts', undefined, other)).body, []);
 
     // משחק: מתקשר מהרשימה מופיע בשמו, מתקשר לא מוכר - "טלפון 123"
-    const quiz = (await ctx.http('POST', '/api/quizzes', { title: 'מ', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0 }] })).body;
+    const quiz = (await ctx.http('POST', '/api/quizzes', { title: 'מ', revealWhen: 'all', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0 }] })).body;
     const host = ioc(ctx.url, { forceNew: true, transports: ['websocket'], extraHeaders: { cookie: ctx.cookie } });
     ctx.sockets.push(host);
     await new Promise(res => host.on('connect', res));
