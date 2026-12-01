@@ -112,6 +112,19 @@
       </div>
       <h3 class="settings-h">🎨 עיצוב מסך המשחק והטלפונים</h3>
       <div class="theme-picker" id="theme-picker"></div>
+      <div class="row settings" style="margin-top:10px;align-items:flex-end">
+        <div>
+          <label for="music-style">🎵 מוזיקת רקע (בלי שירה - קצב בלובי, מתח בזמן שאלה, חגיגה בסוף)</label>
+          <select id="music-style">
+            <option value="pop">קצבית ושמחה</option>
+            <option value="arcade">ארקייד 8-ביט</option>
+            <option value="epic">מתח דרמטי</option>
+            <option value="calm">רגועה</option>
+            <option value="off">בלי מוזיקה</option>
+          </select>
+        </div>
+        <button type="button" class="secondary shrink" id="music-try">▶ השמעה לדוגמה</button>
+      </div>
       <h3 class="settings-h">🎮 מצבי משחק (הכול לא חובה)</h3>
       <div class="row settings">
         <div>
@@ -451,6 +464,10 @@
   </div>
 </div>
 <canvas id="confetti" class="confetti"></canvas>
+<div id="music-ctl" class="music-ctl hidden">
+  <button type="button" id="music-mute" title="השתקה / הפעלה של המוזיקה (M)" aria-label="השתקת מוזיקה">🎵</button>
+  <input type="range" id="music-vol" min="0" max="100" aria-label="עוצמת מוזיקה">
+</div>
 
 <!-- ===== סיום ===== -->
 <div id="v-end" class="wrap game-view center hidden">
@@ -470,6 +487,7 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/music.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>

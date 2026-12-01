@@ -367,3 +367,16 @@ test('theme: chosen per quiz, sent to the host and to players (peek and join)', 
     assert.equal(cleanQuiz({ theme: 'show' }).theme, 'show');
   } finally { await ctx.close(); }
 });
+
+test('background music style: chosen per quiz, default upbeat, sent to the host', async () => {
+  const { cleanQuiz } = require('../lib/validate');
+  assert.equal(cleanQuiz({}).music, 'pop');
+  assert.equal(cleanQuiz({ music: 'epic' }).music, 'epic');
+  assert.equal(cleanQuiz({ music: 'off' }).music, 'off');
+  assert.equal(cleanQuiz({ music: '<x>' }).music, 'pop');
+  const ctx = await start();
+  try {
+    const { created } = await game(ctx, { music: 'arcade', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    assert.equal(created.settings.music, 'arcade');
+  } finally { await ctx.close(); }
+});

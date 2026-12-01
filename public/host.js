@@ -5,6 +5,42 @@ const ADMIN_VIEWS = ['v-edit', 'v-history', 'v-report', 'v-media', 'v-contacts',
 const VIEWS = ['v-login', 'v-loading', ...ADMIN_VIEWS, 'v-lobby', 'v-q', 'v-slide', 'v-rev', 'v-end'];
 let view = 'v-loading';
 let gameSettings = {};       // מצבי המשחק הפעיל (ניקוד, קבוצות, הדחה, צלילים, ערכת עיצוב)
+// ---------- מוזיקת רקע (לפי המסך) ----------
+const MUSIC_FOR = { 'v-lobby': 'lobby', 'v-q': 'question', 'v-rev': 'reveal', 'v-slide': 'reveal', 'v-end': 'end' };
+let musicPreview = null;
+function syncMusic(v) {
+  if (typeof Music === 'undefined') return;
+  const inGame = !!MUSIC_FOR[v];
+  $('music-ctl').classList.toggle('hidden', !inGame || (gameSettings.music || 'pop') === 'off');
+  if (!inGame) { if (!musicPreview) Music.stop(); return; }
+  clearTimeout(musicPreview); musicPreview = null;
+  Music.setStyle(gameSettings.music || 'pop');
+  const paused = !$('pause-overlay').classList.contains('hidden');
+  Music.play(paused ? 'pause' : MUSIC_FOR[v]);
+}
+function renderMusicCtl() { $('music-mute').textContent = Music.muted ? '🔇' : '🎵'; $('music-vol').value = Math.round(Music.volume * 100); }
+$('music-mute').onclick = () => { Music.toggleMute(); renderMusicCtl(); };
+$('music-vol').oninput = e => { Music.setVolume(e.target.value / 100); if (Music.muted) Music.toggleMute(); renderMusicCtl(); };
+renderMusicCtl();
+// הדפדפן מאפשר צליל רק אחרי לחיצה - כל לחיצה מפעילה מחדש
+document.addEventListener('pointerdown', () => Music.unlock(), { passive: true });
+$('music-try').onclick = () => {
+  const st = $('music-style').value;
+  clearTimeout(musicPreview);
+  if (st === 'off') { Music.stop(); return; }
+  Music.setStyle(st);
+  const seq = [['lobby', 0], ['question', 5000], ['end', 11000]];
+  let i = 0;
+  const go = () => {
+    const [m] = seq[i]; Music.play(m);
+    if (m === 'question') { const t0 = Date.now(); const ramp = setInterval(() => { Music.intensity((Date.now() - t0) / 6000); if (Music.mode !== 'question') clearInterval(ramp); }, 200); }
+    i++;
+    musicPreview = i < seq.length ? setTimeout(go, seq[i][1] - seq[i - 1][1]) : setTimeout(() => { Music.stop(); musicPreview = null; }, 5000);
+  };
+  go();
+  toast('השמעה לדוגמה: לובי ← שאלה (המתח עולה) ← סיום', 4000);
+};
+
 // ---------- ערכות עיצוב ----------
 const THEMES = [
   ['modern', 'מודרני', ['#1d2b53', '#e21b3c', '#1368ce', '#d89e00', '#26890c']],
@@ -32,6 +68,7 @@ function renderThemePicker() {
 function show(v) {
   view = v;
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
+  syncMusic(v);
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
   const admin = ADMIN_VIEWS.includes(v);
   $('nav').classList.toggle('hidden', !admin);
@@ -179,6 +216,7 @@ function renderSettings() {
   $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
+  $('music-style').value = quiz.music || 'pop';
   renderThemePicker();
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
@@ -204,7 +242,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -528,6 +566,7 @@ $('brand-color').oninput = e => { quiz.color = e.target.value; markDirty(); };
 $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
+$('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
@@ -1403,6 +1442,7 @@ function onQuestion(q) {
     $('q-timer').textContent = s;
     $('q-timer').style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
     $('q-timer').classList.toggle('low', s <= 5);
+    if (typeof Music !== 'undefined') Music.intensity(1 - Math.max(0, end - Date.now()) / ((q.time || 20) * 1000));
   };
   let lastS = null;
   const tickSound = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); if (s !== lastS) { lastS = s; if (s > 0 && s <= 5) sfx.tick(); } };
@@ -1544,6 +1584,7 @@ $('end-cert').onclick = () => lastResults && printCertificates(lastResults.playe
 // ---------- מסך הפסקה ----------
 function showPause(on, message) {
   $('pause-overlay').classList.toggle('hidden', !on);
+  if (typeof Music !== 'undefined' && MUSIC_FOR[view] && (gameSettings.music || 'pop') !== 'off') Music.play(on ? 'pause' : MUSIC_FOR[view]);
   if (on) $('pause-msg').textContent = message || 'חוזרים בעוד כמה דקות';
 }
 function askPause() {
@@ -1600,6 +1641,7 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
   if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); return; }
+  if ((k === 'm' || k === 'M' || k === 'צ') && MUSIC_FOR[view]) { Music.toggleMute(); renderMusicCtl(); return; }
   if ((k === 'n' || k === 'N' || k === 'מ') && view === 'v-q') { if (!$('q-note-btn').classList.contains('hidden')) $('q-note').classList.toggle('hidden'); return; }
   if ((k === 'b' || k === 'B' || k === 'נ') && (view === 'v-rev' || view === 'v-slide')) { if ($('pause-overlay').classList.contains('hidden')) askPause(); else $('pause-end').click(); return; }
   if (!$('pause-overlay').classList.contains('hidden') || !$('draw-overlay').classList.contains('hidden')) return;
