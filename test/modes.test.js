@@ -253,3 +253,17 @@ test('import questions from Excel and CSV (all types)', async () => {
     assert.equal((await ctx.http('POST', '/api/questions/import', { fileName: 'q.csv', data: Buffer.from('x').toString('base64') })).status, 400);
   } finally { await ctx.close(); }
 });
+
+test('the last player to answer sees "answered" before the result (result is not hidden)', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    const a = await join(ctx, code, 'א');
+    const order = [];
+    a.on('answered', () => order.push('answered')); a.on('result', () => order.push('result'));
+    const q = once(a, 'question'); host.emit('host:next'); await q;
+    const r = once(a, 'result'); a.emit('player:answer', { choice: 0 }); await r;
+    await sleep(200);
+    assert.deepEqual(order, ['answered', 'result']);
+  } finally { await ctx.close(); }
+});
