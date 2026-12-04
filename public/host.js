@@ -219,8 +219,7 @@ function renderSettings() {
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
   $('music-style').value = quiz.music || 'pop';
-  $('robot-on').checked = !!quiz.robot; $('robot-voice').checked = quiz.robotVoice !== false;
-  $('robot-voice').disabled = !quiz.robot;
+  renderRobotSettings();
   renderThemePicker();
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
@@ -246,7 +245,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice !== false, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -571,16 +570,30 @@ $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
 $('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
-$('robot-on').onchange = e => { quiz.robot = e.target.checked; $('robot-voice').disabled = !quiz.robot; markDirty(); };
-$('robot-voice').onchange = e => { quiz.robotVoice = e.target.checked; markDirty(); };
-$('robot-try').onclick = () => {
-  if (!('speechSynthesis' in window)) { toast('הדפדפן הזה לא תומך בהקראה'); return; }
-  const vs = speechSynthesis.getVoices().filter(v => /^he|^iw/i.test(v.lang));
-  if (!vs.length) { $('robot-voice-hint').textContent = 'לא נמצא קול עברי בדפדפן הזה. הרובוט יציג את הדברים בבועה בלי קול. ב-Windows: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.'; return; }
-  const u = new SpeechSynthesisUtterance('שלום! אני המנחה שלכם. שאלה ראשונה: כמה ספרים יש בתנך?');
-  const v = vs.find(x => /asaf|male/i.test(x.name)) || vs[0]; u.voice = v; u.lang = v.lang;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
-  $('robot-voice-hint').textContent = 'קול: ' + v.name;
+// ---------- הגדרות המנחה הרובוט ----------
+function renderRobotSettings() {
+  $('robot-on').checked = !!quiz.robot;
+  $('robot-opts').classList.toggle('hidden', !quiz.robot);
+  const v = quiz.robotVoice === false ? 'off' : (quiz.robotVoice === 'browser' || quiz.robotVoice === 'off') ? quiz.robotVoice : 'ai';
+  $('robot-voice').value = v;
+  $('robot-vname-box').classList.toggle('hidden', v !== 'ai');
+  $('robot-vname').value = quiz.robotVoiceName || 'Achird';
+  $('robot-persona').value = quiz.robotPersona || 'friendly';
+  $('robot-ai').checked = quiz.robotAI !== false;
+  $('robot-notes').value = quiz.robotNotes || '';
+  if (!status.ai && v === 'ai') $('robot-voice-hint').textContent = 'קול טבעי ותגובות AI צריכים מפתח GEMINI בשרת. בלעדיו הרובוט משתמש בקול הדפדפן.';
+}
+$('robot-on').onchange = e => { quiz.robot = e.target.checked; markDirty(); renderRobotSettings(); };
+$('robot-voice').onchange = e => { quiz.robotVoice = e.target.value; markDirty(); renderRobotSettings(); };
+$('robot-vname').onchange = e => { quiz.robotVoiceName = e.target.value; markDirty(); };
+$('robot-persona').onchange = e => { quiz.robotPersona = e.target.value; markDirty(); };
+$('robot-ai').onchange = e => { quiz.robotAI = e.target.checked; markDirty(); };
+$('robot-notes').oninput = e => { quiz.robotNotes = e.target.value; markDirty(); };
+$('robot-try').onclick = async () => {
+  const st = { robotVoice: $('robot-voice').value, robotVoiceName: $('robot-vname').value };
+  if (st.robotVoice === 'browser' && !Robot.hasBrowserVoice()) { $('robot-voice-hint').textContent = 'לא נמצא קול עברי בדפדפן הזה. ב-Edge יש קול עברי טבעי (Avri). ב-Windows: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.'; }
+  $('robot-try').disabled = true; $('robot-voice-hint').textContent = st.robotVoice === 'ai' ? 'מכין את הקול...' : '';
+  try { await Robot.sample(st); } finally { $('robot-try').disabled = false; if ($('robot-voice-hint').textContent === 'מכין את הקול...') $('robot-voice-hint').textContent = ''; }
 };
 Robot.init({
   next: () => socket && socket.emit('host:next'),
@@ -590,6 +603,8 @@ Robot.init({
   settings: () => gameSettings,
   question: () => lastQuestion,
   playerCount: () => Number($('lobby-count').textContent) || 0,
+  quiz: () => (quiz && quiz.questions) || [],
+  title: () => $('lobby-title').textContent,
 });
 $('robot-hold').onclick = () => Robot.toggleHold();
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };

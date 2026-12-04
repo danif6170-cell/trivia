@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { createStore } = require('./lib/store');
 const { createAuth } = require('./lib/auth');
 const { generateQuestions, assistQuestion, AIError } = require('./lib/ai');
+const { createHostAI } = require('./lib/hostai');
 const { parseQuestionsFile } = require('./lib/import');
 const { attachGame } = require('./lib/game');
 const { TEAM_THEMES, MAX_TEAMS } = require('./lib/validate');
@@ -44,6 +45,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   app.get('/host', page('host.html'));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
+  const hostAI = createHostAI({ env, fetchImpl: fetchImpl || fetch, log });
   const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => {
     log.error(e);
     res.status(500).json({ error: 'שגיאת שרת' });
@@ -156,6 +158,16 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   }));
 
   // עוזר AI לשאלה בודדת (השלמת תשובות / שאלה חדשה / ניסוח מחדש)
+  // המנחה הרובוט: קול טבעי ומשפטים מה-AI
+  api.post('/robot/tts', wrap(async (req, res) => {
+    const b = req.body || {};
+    const audio = await hostAI.tts({ text: b.text, mood: b.mood, voice: b.voice });
+    res.set('Content-Type', 'audio/wav').set('Cache-Control', 'private, max-age=86400').send(audio);
+  }));
+  api.post('/robot/line', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await hostAI.line({ event: String(b.event || '').slice(0, 40), facts: b.facts, persona: b.persona, notes: b.notes }));
+  }));
   api.post('/ai/assist', wrap(async (req, res) => {
     if (aiBusy >= 6) return res.status(429).json({ error: 'יש כבר יצירה בתהליך, נסה שוב בעוד רגע' });
     aiBusy++;

@@ -683,3 +683,20 @@ body.themed .who-chip { background: var(--t-panel); color: var(--t-ink); border:
 /* סיום משחק בכל שלב */
 .end-anytime { position: fixed; top: 14px; left: 14px; z-index: 65; min-height: 0; padding: 7px 14px; font-size: .9rem; border-radius: 999px; background: rgba(224,27,56,.88) !important; color: #fff !important; box-shadow: 0 6px 18px -8px rgba(0,0,0,.6) !important; border: 2px solid rgba(255,255,255,.6); opacity: .6; }
 .end-anytime:hover, .end-anytime:focus-visible { opacity: 1; }
+
+/* ===== הגדרות המנחה הרובוט ===== */
+.robot-settings { margin-top: 12px; background: #f7f5ff; border: 1.5px solid #e6e0ff; border-radius: 14px; padding: 10px 14px; }
+.robot-opts { margin-top: 6px; }
+.robot-opts textarea { font-size: .95rem; }
+/* מצבי רוח של הרובוט: עיניים, בועה ותנועה */
+.robot.mood-tension .rb-eye { fill: #ff4d6d; } .robot.mood-tension .robot-bubble { border-color: #b91c1c; }
+.robot.mood-tension.talk .robot-body { animation: rbShake .25s infinite; }
+@keyframes rbShake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+.robot.mood-fun .rb-eye { fill: #facc15; } .robot.mood-fun .robot-bubble { border-color: #ca8a04; }
+.robot.mood-fun .rb-mouth { rx: 6; }
+.robot.mood-excited .rb-eye, .robot.mood-celebrate .rb-eye { fill: #22c55e; }
+.robot.mood-excited.talk .robot-body, .robot.mood-celebrate.talk .robot-body { animation: rbJump .5s infinite; }
+@keyframes rbJump { 50% { transform: translateY(-14px) rotate(-3deg); } }
+.robot.mood-celebrate .robot-bubble { border-color: #16a34a; background: #f0fdf4; }
+.robot.mood-calm .rb-eye { fill: #93c5fd; }
+.robot.mood-calm .robot-body { animation-duration: 5s; }

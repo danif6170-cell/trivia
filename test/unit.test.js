@@ -380,3 +380,29 @@ test('mongoStore: same contract as file store', async () => {
 });
 
 module.exports = { fakeDb };
+
+test('robot host AI: natural voice (WAV, cached) and a line with a mood', async () => {
+  const { createHostAI } = require('../lib/hostai');
+  const calls = [];
+  const f = async (url, init) => {
+    const body = JSON.parse(init.body); calls.push({ url, body });
+    if (/tts/.test(url)) {
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: Buffer.alloc(4800).toString('base64') } }] } }] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"text":"וואו, רק שניים צדקו! שאלה קשה.","mood":"tension"}' }] } }] }) };
+  };
+  const h = createHostAI({ env: { GEMINI_API_KEY: 'k' }, fetchImpl: f, log: { error() {} } });
+  const a = await h.tts({ text: 'שלום לכולם', mood: 'excited', voice: 'Puck' });
+  assert.equal(a.slice(0, 4).toString(), 'RIFF'); assert.equal(a.length, 44 + 4800);
+  assert.match(calls[0].body.contents[0].parts[0].text, /excitedly/);
+  assert.equal(calls[0].body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Puck');
+  await h.tts({ text: 'שלום לכולם', mood: 'excited', voice: 'Puck' });
+  assert.equal(calls.length, 1, 'second time comes from the cache');
+  await h.tts({ text: 'x', mood: 'evil', voice: 'Hacker' });
+  assert.equal(calls[1].body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Achird', 'unknown voice -> default');
+  const l = await h.line({ event: 'reveal', facts: { right: 2 }, persona: 'funny', notes: 'לפנות לקהל כרבותיי' });
+  assert.deepEqual(l, { text: 'וואו, רק שניים צדקו! שאלה קשה.', mood: 'tension' });
+  const p = calls[2].body.contents[0].parts[0].text;
+  assert.match(p, /מצחיק/); assert.match(p, /רבותיי/); assert.match(p, /"right":2/);
+  await assert.rejects(createHostAI({ env: {}, fetchImpl: f }).tts({ text: 'x' }), /GEMINI/);
+});

@@ -125,12 +125,49 @@
         </div>
         <button type="button" class="secondary shrink" id="music-try">▶ השמעה לדוגמה</button>
       </div>
-      <div class="row settings robot-row">
-        <label class="check shrink"><input type="checkbox" id="robot-on"> 🤖 מנחה רובוט: מקריא את השאלות, מגיב לתוצאות ומעביר שאלות לבד</label>
-        <label class="check shrink"><input type="checkbox" id="robot-voice"> 🔊 בקול</label>
-        <button type="button" class="secondary small shrink" id="robot-try">▶ לשמוע את הרובוט</button>
+      <div class="robot-settings">
+        <label class="check"><input type="checkbox" id="robot-on"> 🤖 מנחה רובוט: מקריא את השאלות, מגיב לתוצאות ומעביר שאלות לבד</label>
+        <div id="robot-opts" class="robot-opts">
+          <div class="row settings">
+            <div>
+              <label for="robot-voice">🔊 קול</label>
+              <select id="robot-voice">
+                <option value="ai">קול טבעי וידידותי (AI)</option>
+                <option value="browser">קול של הדפדפן</option>
+                <option value="off">בלי קול (רק בועה)</option>
+              </select>
+            </div>
+            <div id="robot-vname-box">
+              <label for="robot-vname">🎙️ איזה קול</label>
+              <select id="robot-vname">
+                <option value="Achird">חם וידידותי</option>
+                <option value="Puck">עליז ושמח</option>
+                <option value="Sadachbia">תוסס ומלא אנרגיה</option>
+                <option value="Zubenelgenubi">קליל ורגוע</option>
+                <option value="Charon">רציני ומכובד</option>
+                <option value="Umbriel">נינוח</option>
+              </select>
+            </div>
+            <div>
+              <label for="robot-persona">🎭 אופי המנחה</label>
+              <select id="robot-persona">
+                <option value="friendly">חם וידידותי</option>
+                <option value="funny">מצחיק ושנון</option>
+                <option value="gameshow">מנחה שעשועונים דרמטי</option>
+                <option value="calm">רגוע ומכובד</option>
+                <option value="kids">לילדים</option>
+              </select>
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="robot-ai"> 🧠 ה-AI כותב את התגובות ובוחר מצב רוח (מתח, הומור, התלהבות) לפי מה שקורה</label>
+          <label for="robot-notes">✍️ הנחיות לרובוט (לא חובה)</label>
+          <textarea id="robot-notes" rows="2" maxlength="300" placeholder="למשל: לפנות לקהל כ'רבותיי', לשלב הומור על ישיבה, להזכיר שזו מסיבת חנוכה"></textarea>
+          <div class="row" style="margin-top:8px;align-items:center">
+            <button type="button" class="secondary small shrink" id="robot-try">▶ לשמוע את הרובוט</button>
+            <span class="hint shrink" id="robot-voice-hint"></span>
+          </div>
+        </div>
       </div>
-      <p class="hint" id="robot-voice-hint"></p>
       <h3 class="settings-h">🎮 מצבי משחק (הכול לא חובה)</h3>
       <div class="row settings">
         <div>

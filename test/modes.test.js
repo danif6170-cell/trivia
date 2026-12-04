@@ -386,7 +386,10 @@ test('who answered is sent to the host screen (name only, not the answer); faste
   const q = [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }];
   assert.equal(gameQuestions({ title: 'x', robot: true, autoAdvance: 10, questions: q }).autoAdvance, 0, 'the robot drives the pace');
   assert.equal(gameQuestions({ title: 'x', autoAdvance: 10, questions: q }).autoAdvance, 10);
-  assert.equal(cleanQuiz({ robot: true }).robotVoice, true);
+  assert.equal(cleanQuiz({ robot: true }).robotVoice, 'ai');
+  assert.equal(cleanQuiz({ robotVoice: false }).robotVoice, 'off');
+  assert.equal(cleanQuiz({ robotVoice: 'browser', robotVoiceName: 'Puck', robotPersona: 'funny' }).robotVoiceName, 'Puck');
+  assert.equal(cleanQuiz({ robotVoiceName: 'Kore' }).robotVoiceName, 'Achird', 'only the listed voices');
   const ctx = await start();
   try {
     const { host, code, created } = await game(ctx, { robot: true, questions: q });
