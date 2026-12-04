@@ -70,6 +70,7 @@ function show(v) {
   if (typeof Robot !== 'undefined') Robot.show(v);
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   syncMusic(v);
+  $('end-anytime').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
   const admin = ADMIN_VIEWS.includes(v);
   $('nav').classList.toggle('hidden', !admin);
@@ -1400,6 +1401,19 @@ function backToEditor() {
 }
 $('lobby-cancel').onclick = () => { if (game) socket.emit('host:close'); backToEditor(); };
 $('end-back').onclick = backToEditor;
+// סיום משחק בכל שלב: בלובי - סגירה; אחרי שהתחיל - מעבר למנצחים (התוצאות נשמרות)
+function endAnytime() {
+  if (!game || !socket) return;
+  if (view === 'v-lobby') {
+    if (confirm('לסגור את המשחק? (עוד לא התחיל, אין תוצאות לשמור)')) $('lobby-cancel').click();
+    return;
+  }
+  if (!confirm('לסיים את המשחק עכשיו ולהציג את המנצחים?\nהתוצאות עד עכשיו יישמרו בהיסטוריה.')) return;
+  if (typeof Robot !== 'undefined') Robot.stop();
+  showPause(false);
+  socket.emit('host:end');
+}
+$('end-anytime').onclick = endAnytime;
 $('lobby-start').onclick = () => {
   if ($('lobby-count').textContent === '0' && !confirm('אין עדיין משתתפים. להתחיל בכל זאת?')) return;
   if (gameSettings.robot) Robot.start(); else socket.emit('host:next');
@@ -1683,6 +1697,7 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
   if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); return; }
+  if ((k === 'E' || k === 'ק') && e.shiftKey && !$('end-anytime').classList.contains('hidden')) { endAnytime(); return; }
   if ((k === 'm' || k === 'M' || k === 'צ') && MUSIC_FOR[view]) { Music.toggleMute(); renderMusicCtl(); return; }
   if ((k === 'n' || k === 'N' || k === 'מ') && view === 'v-q') { if (!$('q-note-btn').classList.contains('hidden')) $('q-note').classList.toggle('hidden'); return; }
   if ((k === 'b' || k === 'B' || k === 'נ') && (view === 'v-rev' || view === 'v-slide')) { if ($('pause-overlay').classList.contains('hidden')) askPause(); else $('pause-end').click(); return; }

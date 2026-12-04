@@ -679,3 +679,7 @@ body.themed .who-chip { background: var(--t-panel); color: var(--t-ink); border:
 .robot { max-width: 460px; }
 .robot-body { order: -1; }
 .robot-bubble { order: 0; border-radius: 22px 22px 6px 22px; max-width: 330px; font-size: 1.1rem; }
+
+/* סיום משחק בכל שלב */
+.end-anytime { position: fixed; top: 14px; left: 14px; z-index: 65; min-height: 0; padding: 7px 14px; font-size: .9rem; border-radius: 999px; background: rgba(224,27,56,.88) !important; color: #fff !important; box-shadow: 0 6px 18px -8px rgba(0,0,0,.6) !important; border: 2px solid rgba(255,255,255,.6); opacity: .6; }
+.end-anytime:hover, .end-anytime:focus-visible { opacity: 1; }
