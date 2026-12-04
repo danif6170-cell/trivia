@@ -653,3 +653,29 @@ body.themed.res-good .status, body.themed.res-bad .status, body.themed.res-good 
 .music-ctl button { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; background: rgba(255,255,255,.14) !important; color: #fff !important; box-shadow: none !important; font-size: 1.2rem; }
 .music-ctl input { width: 110px; accent-color: #ffd23f; }
 body.themed .music-ctl { background: var(--t-panel); border: 2px solid currentColor; color: var(--t-ink); }
+
+/* ===== מנחה רובוט ===== */
+.robot { position: fixed; bottom: 18px; right: 18px; z-index: 70; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; max-width: min(560px, 60vw); }
+.robot-body { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; animation: rbFloat 3s ease-in-out infinite; }
+@keyframes rbFloat { 50% { transform: translateY(-8px); } }
+.robot-bubble { background: #fff; color: #1f1a3d; font-family: 'Rubik', sans-serif; font-weight: 700; font-size: 1.2rem; line-height: 1.4; padding: 14px 18px; border-radius: 22px 22px 6px 22px; border: 3px solid #2b1b4d; box-shadow: 6px 6px 0 rgba(43,27,77,.35); opacity: 0; transform: translateY(10px) scale(.95); transition: opacity .25s, transform .25s; order: -1; }
+.robot-bubble:not(:empty) { opacity: 1; transform: none; }
+.robot.talk .rb-mouth { animation: rbTalk .18s infinite alternate; transform-origin: center; transform-box: fill-box; }
+@keyframes rbTalk { to { transform: scaleY(2.6); } }
+.robot.talk .rb-light { animation: rbBlink .4s infinite alternate; }
+@keyframes rbBlink { to { fill: #4fd1c5; } }
+.rb-eye { animation: rbEye 4s infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes rbEye { 0%, 92%, 100% { transform: none; } 95% { transform: scaleY(.1); } }
+.robot-hold { min-height: 0; padding: 3px 10px; font-size: .8rem; border-radius: 999px; background: rgba(255,255,255,.9) !important; color: #2b1b4d !important; box-shadow: none !important; border: 2px solid #2b1b4d; }
+.robot.held .robot-body svg { filter: grayscale(1) opacity(.6); }
+@media (max-width: 800px) { .robot svg { width: 80px; height: 80px; } .robot-bubble { font-size: 1rem; } }
+
+/* ===== מי ענה: שמות קופצים במסך השאלה ===== */
+.who-answered { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1000px; margin: 16px auto 0; min-height: 40px; }
+.who-chip { background: rgba(255,255,255,.92); color: #1f1a3d; font-weight: 700; padding: 6px 14px; border-radius: 999px; font-size: 1.05rem; box-shadow: 0 6px 16px -8px rgba(0,0,0,.5); animation: whoIn .45s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes whoIn { from { opacity: 0; transform: translateY(14px) scale(.5); } to { opacity: 1; transform: none; } }
+body.themed .who-chip { background: var(--t-panel); color: var(--t-ink); border: 2px solid currentColor; }
+/* הרובוט בפינה הימנית, הבועה משמאלו */
+.robot { max-width: 460px; }
+.robot-body { order: -1; }
+.robot-bubble { order: 0; border-radius: 22px 22px 6px 22px; max-width: 330px; font-size: 1.1rem; }

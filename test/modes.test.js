@@ -380,3 +380,26 @@ test('background music style: chosen per quiz, default upbeat, sent to the host'
     assert.equal(created.settings.music, 'arcade');
   } finally { await ctx.close(); }
 });
+
+test('who answered is sent to the host screen (name only, not the answer); fastest correct player; robot settings', async () => {
+  const { gameQuestions, cleanQuiz } = require('../lib/validate');
+  const q = [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }];
+  assert.equal(gameQuestions({ title: 'x', robot: true, autoAdvance: 10, questions: q }).autoAdvance, 0, 'the robot drives the pace');
+  assert.equal(gameQuestions({ title: 'x', autoAdvance: 10, questions: q }).autoAdvance, 10);
+  assert.equal(cleanQuiz({ robot: true }).robotVoice, true);
+  const ctx = await start();
+  try {
+    const { host, code, created } = await game(ctx, { robot: true, questions: q });
+    assert.equal(created.settings.robot, true);
+    const a = await join(ctx, code, 'אבי', { emoji: '🦊' }); const b = await join(ctx, code, 'בני');
+    const qq = once(host, 'question'); host.emit('host:next'); await qq;
+    const ans = once(host, 'answered'); b.emit('player:answer', { choice: 0 });
+    const got = await ans;
+    assert.deepEqual(got.who, { name: 'בני', emoji: got.who.emoji, phone: false });
+    assert.ok(!('choice' in got.who) && !('answer' in got), 'the answer itself is not revealed');
+    await sleep(150);
+    const rev = once(host, 'reveal'); a.emit('player:answer', { choice: 0 });
+    const r = await rev;
+    assert.equal(r.fastest.name, 'בני');
+  } finally { await ctx.close(); }
+});

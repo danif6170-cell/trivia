@@ -67,6 +67,7 @@ function renderThemePicker() {
 }
 function show(v) {
   view = v;
+  if (typeof Robot !== 'undefined') Robot.show(v);
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   syncMusic(v);
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
@@ -217,6 +218,8 @@ function renderSettings() {
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
   $('music-style').value = quiz.music || 'pop';
+  $('robot-on').checked = !!quiz.robot; $('robot-voice').checked = quiz.robotVoice !== false;
+  $('robot-voice').disabled = !quiz.robot;
   renderThemePicker();
   $('teams').value = String(quiz.teams || 0);
   renderTeamTheme();
@@ -242,7 +245,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice !== false, teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -567,6 +570,27 @@ $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
 $('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
+$('robot-on').onchange = e => { quiz.robot = e.target.checked; $('robot-voice').disabled = !quiz.robot; markDirty(); };
+$('robot-voice').onchange = e => { quiz.robotVoice = e.target.checked; markDirty(); };
+$('robot-try').onclick = () => {
+  if (!('speechSynthesis' in window)) { toast('הדפדפן הזה לא תומך בהקראה'); return; }
+  const vs = speechSynthesis.getVoices().filter(v => /^he|^iw/i.test(v.lang));
+  if (!vs.length) { $('robot-voice-hint').textContent = 'לא נמצא קול עברי בדפדפן הזה. הרובוט יציג את הדברים בבועה בלי קול. ב-Windows: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.'; return; }
+  const u = new SpeechSynthesisUtterance('שלום! אני המנחה שלכם. שאלה ראשונה: כמה ספרים יש בתנך?');
+  const v = vs.find(x => /asaf|male/i.test(x.name)) || vs[0]; u.voice = v; u.lang = v.lang;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  $('robot-voice-hint').textContent = 'קול: ' + v.name;
+};
+Robot.init({
+  next: () => socket && socket.emit('host:next'),
+  end: () => socket && socket.emit('host:end'),
+  reveal: () => socket && socket.emit('host:reveal'),
+  top: on => toggleTop(on),
+  settings: () => gameSettings,
+  question: () => lastQuestion,
+  playerCount: () => Number($('lobby-count').textContent) || 0,
+});
+$('robot-hold').onclick = () => Robot.toggleHold();
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
@@ -1178,6 +1202,7 @@ function tone(freq, dur, type = 'sine', vol = 0.25, when = 0) {
 }
 const sfx = {
   tick: () => tone(1200, 0.06, 'square', 0.12),
+  pop: () => tone(660 + Math.random() * 300, 0.07, 'sine', 0.1),
   gong: () => { tone(196, 2.2, 'sine', 0.35); tone(392, 1.6, 'sine', 0.12); tone(587, 1.0, 'triangle', 0.06); },
   ding: () => { tone(880, 0.25, 'sine', 0.2); tone(1320, 0.4, 'sine', 0.15, 0.12); },
   roll: () => tone(500 + Math.random() * 500, 0.05, 'triangle', 0.1),
@@ -1279,6 +1304,15 @@ function connectSocket() {
     const all = a.playerCount > 0 && a.answered >= a.playerCount;
     $('q-skip').classList.toggle('pulse-btn', all);
     if (all) $('q-skip').textContent = '✓ כולם ענו - ' + (lastQuestion && lastQuestion.type === 'poll' ? 'הצגת התוצאות' : 'הצגת התשובה');
+    // השם של מי שענה קופץ על המסך
+    if (a.who && view === 'v-q') {
+      const box = $('q-who');
+      const c = el('span', 'who-chip', (a.who.emoji || (a.who.phone ? '📞' : '✓')) + ' ' + a.who.name);
+      box.appendChild(c);
+      while (box.children.length > 30) box.firstChild.remove();
+      sfx.pop && sfx.pop();
+    }
+    Robot.onAnswered(a);
   });
   socket.on('reveal', onReveal);
   socket.on('auto', a => onAuto(a));
@@ -1329,6 +1363,8 @@ function openLobby(title, code, players) {
   if (status.phone) $('phone-join').textContent = '📞 בלי סמארטפון? חייגו ' + status.phone + ' והקישו את הקוד';
   renderPlayers(players);
   show('v-lobby');
+  $('lobby-start').textContent = gameSettings.robot ? '🤖 הרובוט מתחיל את המשחק' : '▶️ התחלה';
+  Robot.onLobby(code);
 }
 
 function renderPlayers(players) {
@@ -1366,7 +1402,7 @@ $('lobby-cancel').onclick = () => { if (game) socket.emit('host:close'); backToE
 $('end-back').onclick = backToEditor;
 $('lobby-start').onclick = () => {
   if ($('lobby-count').textContent === '0' && !confirm('אין עדיין משתתפים. להתחיל בכל זאת?')) return;
-  socket.emit('host:next');
+  if (gameSettings.robot) Robot.start(); else socket.emit('host:next');
 };
 $('q-skip').onclick = () => socket.emit('host:reveal');
 $('rev-next').onclick = () => socket.emit('host:next');
@@ -1411,6 +1447,8 @@ function renderMedia(box, image, video, autoplay) {
 
 let autoTopTimer = null;
 function onQuestion(q) {
+  $('q-who').innerHTML = '';
+  setTimeout(() => Robot.onQuestion(q), 50);
   clearTimeout(autoTopTimer); toggleTop(false);
   clearInterval(autoInt);
   lastQuestion = q;
@@ -1451,6 +1489,7 @@ function onQuestion(q) {
 $('q-note-btn').onclick = () => $('q-note').classList.toggle('hidden');
 
 function onSlide(s) {
+  setTimeout(() => Robot.onSlide(s), 50);
   clearInterval(timerInt); clearInterval(autoInt);
   show('v-slide');
   $('slide-text').textContent = s.text;
@@ -1466,6 +1505,7 @@ function onSlide(s) {
 }
 
 function onReveal(r) {
+  setTimeout(() => Robot.onReveal(r, lastQuestion), 50);
   // 10 המובילים אוטומטית כל X שאלות (אחרי כמה שניות של התשובה)
   clearTimeout(autoTopTimer);
   $('rev-top').textContent = '🏆 ' + (gameSettings.topCount || 10) + ' המובילים';
@@ -1554,6 +1594,7 @@ function toggleTop(force) {
 $('top-overlay').onclick = () => toggleTop(false);
 
 function onEnded(r) {
+  setTimeout(() => Robot.onEnded(r), 50);
   clearInterval(timerInt); clearInterval(autoInt);
   if (!game) return;
   lastResults = r.results;
@@ -1583,6 +1624,7 @@ $('end-cert').onclick = () => lastResults && printCertificates(lastResults.playe
 
 // ---------- מסך הפסקה ----------
 function showPause(on, message) {
+  if (typeof Robot !== 'undefined' && Robot.active && on !== !$('pause-overlay').classList.contains('hidden')) Robot.onPause(on, message);
   $('pause-overlay').classList.toggle('hidden', !on);
   if (typeof Music !== 'undefined' && MUSIC_FOR[view] && (gameSettings.music || 'pop') !== 'off') Music.play(on ? 'pause' : MUSIC_FOR[view]);
   if (on) $('pause-msg').textContent = message || 'חוזרים בעוד כמה דקות';

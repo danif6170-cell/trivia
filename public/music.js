@@ -141,6 +141,8 @@ const Music = (() => {
     get volume() { return volume; },
     toggleMute() { muted = !muted; try { localStorage.setItem('trivia-music-muted', muted ? '1' : '0'); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); return muted; },
     get muted() { return muted; },
+    // הנמכת המוזיקה בזמן שהמנחה הרובוט מדבר
+    duck(on) { if (master && mode) master.gain.setTargetAtTime(on ? level() * 0.3 : level(), ctx.currentTime, 0.15); },
     get mode() { return mode; },
     unlock() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); },
   };

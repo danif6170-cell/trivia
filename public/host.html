@@ -125,6 +125,12 @@
         </div>
         <button type="button" class="secondary shrink" id="music-try">▶ השמעה לדוגמה</button>
       </div>
+      <div class="row settings robot-row">
+        <label class="check shrink"><input type="checkbox" id="robot-on"> 🤖 מנחה רובוט: מקריא את השאלות, מגיב לתוצאות ומעביר שאלות לבד</label>
+        <label class="check shrink"><input type="checkbox" id="robot-voice"> 🔊 בקול</label>
+        <button type="button" class="secondary small shrink" id="robot-try">▶ לשמוע את הרובוט</button>
+      </div>
+      <p class="hint" id="robot-voice-hint"></p>
       <h3 class="settings-h">🎮 מצבי משחק (הכול לא חובה)</h3>
       <div class="row settings">
         <div>
@@ -377,6 +383,7 @@
   <div id="q-media" class="q-media"></div>
   <div class="opts" id="q-opts"></div>
   <div id="q-numhint" class="num-hint hidden">🔢 כתבו מספר בטלפון</div>
+  <div class="who-answered" id="q-who" aria-live="polite"></div>
   <div id="q-note" class="host-note hidden"></div>
   <div class="center row" style="margin-top:20px;max-width:600px;margin-inline:auto">
     <button id="q-skip" class="secondary">הצגת התשובה עכשיו</button>
@@ -464,6 +471,21 @@
   </div>
 </div>
 <canvas id="confetti" class="confetti"></canvas>
+<div id="robot" class="robot hidden" aria-live="polite">
+  <div class="robot-bubble" id="robot-say"></div>
+  <div class="robot-body">
+    <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+      <line x1="60" y1="8" x2="60" y2="22" stroke="#2b1b4d" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="8" r="6" fill="#ff4d8d" class="rb-light"/>
+      <rect x="18" y="22" width="84" height="66" rx="22" fill="#ffd23f" stroke="#2b1b4d" stroke-width="4"/>
+      <rect x="30" y="36" width="60" height="32" rx="14" fill="#2b1b4d"/>
+      <circle cx="47" cy="52" r="7" fill="#4fd1c5" class="rb-eye"/><circle cx="73" cy="52" r="7" fill="#4fd1c5" class="rb-eye"/>
+      <rect x="46" y="74" width="28" height="6" rx="3" fill="#2b1b4d" class="rb-mouth"/>
+      <rect x="8" y="44" width="10" height="22" rx="5" fill="#7c5cff" stroke="#2b1b4d" stroke-width="3"/><rect x="102" y="44" width="10" height="22" rx="5" fill="#7c5cff" stroke="#2b1b4d" stroke-width="3"/>
+      <rect x="34" y="88" width="52" height="24" rx="10" fill="#7c5cff" stroke="#2b1b4d" stroke-width="4"/>
+    </svg>
+    <button type="button" id="robot-hold" class="robot-hold" title="עצירה / המשך של המנחה הרובוט">⏸ עצירה</button>
+  </div>
+</div>
 <div id="music-ctl" class="music-ctl hidden">
   <button type="button" id="music-mute" title="השתקה / הפעלה של המוזיקה (M)" aria-label="השתקת מוזיקה">🎵</button>
   <input type="range" id="music-vol" min="0" max="100" aria-label="עוצמת מוזיקה">
@@ -488,6 +510,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/music.js"></script>
+<script src="/robot.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>
