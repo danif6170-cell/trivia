@@ -740,3 +740,11 @@ body.theme-show .join-banner { color: #ffd54a; }
 .mp-opt { min-height: 0 !important; padding: 4px 10px !important; color: #fff !important; box-shadow: none !important; border-radius: 10px !important; }
 .mp-opt.o0 { background: #e21b3c !important; } .mp-opt.o1 { background: #1368ce !important; } .mp-opt.o2 { background: #d89e00 !important; } .mp-opt.o3 { background: #26890c !important; }
 body.themed .manage-panel, body.themed .manage-panel * { font-family: 'Rubik', sans-serif; }
+
+/* ===== סקר מבוקר ===== */
+.ctl-toggle { margin: 4px 0 6px; font-weight: 600; }
+.opt-edit .pct-in { width: 74px; flex: 0 0 auto; text-align: center; }
+.opt-edit .pct-sign { font-weight: 700; color: #7c3aed; }
+.ctl-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.ctl-sum { font-weight: 700; color: #b45309; }
+.ctl-sum.ok { color: #15803d; }

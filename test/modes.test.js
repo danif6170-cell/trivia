@@ -446,3 +446,34 @@ test('host manages players during the game: add (no phone), answer for them, ren
     assert.ok((await emit(a, 'host:addPlayer', { name: 'פורץ' })).error);
   } finally { await ctx.close(); }
 });
+
+test('controlled poll: host sets the shown percentages and an optional correct answer', async () => {
+  const { gameQuestions, cleanQuestion } = require('../lib/validate');
+  const c = cleanQuestion({ type: 'poll', text: 'ס', options: ['א', 'ב', 'ג', ''], shown: [70, 20, 10, 50], pollCorrect: 3 });
+  assert.deepEqual(c.shown, [70, 20, 10, 0], 'empty option gets 0');
+  assert.equal(c.pollCorrect, -1, 'empty option cannot be correct');
+  const g = gameQuestions({ questions: [{ type: 'poll', text: 'ס', options: ['א', 'ב'], shown: [80, 20], pollCorrect: 1 }] });
+  assert.equal(g.questions[0].type, 'quiz'); assert.equal(g.questions[0].asPoll, true); assert.equal(g.questions[0].correct, 1);
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { scoring: 'fixed', questions: [
+      { type: 'poll', text: 'מי ינצח?', options: ['א', 'ב', 'ג'], shown: [1, 1, 1] },
+      { type: 'poll', text: 'מה נכון?', options: ['א', 'ב'], shown: [80, 20], pollCorrect: 1 },
+    ] });
+    const a = await join(ctx, code, 'אבי'), b = await join(ctx, code, 'בני');
+    let q = once(host, 'question'); host.emit('host:next'); await q;
+    let rev = once(host, 'reveal'); a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 0 }); host.emit('host:reveal');
+    let r = await rev;
+    assert.deepEqual(r.shown, [34, 33, 33, 0], 'normalized to exactly 100');
+    assert.deepEqual(r.counts, [2, 0, 0, 0], 'real votes still there for the report');
+    host.emit('host:next'); q = once(host, 'question'); const qq = await q;
+    assert.equal(qq.asPoll, true);
+    const res = once(b, 'result');
+    rev = once(host, 'reveal'); a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 1 }); host.emit('host:reveal');
+    r = await rev;
+    assert.deepEqual(r.shown, [80, 20, 0, 0]); assert.equal(r.correct, 1);
+    assert.equal(r.split.fixed, true); assert.equal(r.split.rightPct, 20, 'shown split comes from the chosen numbers, not the real 50%');
+    const mine = await res;
+    assert.equal(mine.correct, true); assert.equal(mine.points, 1000); assert.equal(mine.split.rightPct, 20);
+  } finally { await ctx.close(); }
+});

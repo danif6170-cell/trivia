@@ -365,8 +365,28 @@ function questionCard(q, qi, number) {
   } else if (q.type !== 'slide') {
     card.appendChild(el('label', '', q.type === 'poll' ? 'אפשרויות הצבעה' : 'תשובות (סמן את הנכונה)'));
     const group = 'correct-' + Math.random().toString(36).slice(2, 8);
+    // סקר מבוקר: אחוזים שנקבעים מראש + תשובה נכונה לבחירה
+    const ctl = q.type === 'poll' && Array.isArray(q.shown);
+    let sumEl = null;
+    const sumUpd = () => { if (!sumEl) return; const t = q.shown.reduce((a, b, i) => a + (q.options[i] && q.options[i].trim() ? Number(b) || 0 : 0), 0); sumEl.textContent = 'סה"כ: ' + t + '%' + (t === 100 ? ' ✓' : ' (יחושב אוטומטית ל-100%)'); sumEl.classList.toggle('ok', t === 100); };
+    if (q.type === 'poll') {
+      const tg = el('label', 'check ctl-toggle');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = ctl;
+      cb.onchange = () => { if (cb.checked) { q.shown = [0, 0, 0, 0]; q.pollCorrect = -1; } else { delete q.shown; delete q.pollCorrect; } touched(); renderQuestions(); };
+      tg.append(cb, document.createTextNode(' 🎛️ סקר מבוקר - אני קובע מראש את התוצאות'));
+      card.appendChild(tg);
+      if (ctl) {
+        card.appendChild(el('p', 'hint', 'כתוב ליד כל אפשרות כמה אחוזים יוצגו על המסך. אפשר גם לסמן תשובה נכונה (המשתתפים יקבלו עליה ניקוד). ההצבעות האמיתיות נשמרות רק בדוח שלך.'));
+      }
+    }
     for (let i = 0; i < 4; i++) {
       const row = el('div', 'opt-edit');
+      if (ctl) {
+        const r = el('input'); r.type = 'radio'; r.name = group; r.checked = q.pollCorrect === i; r.title = 'התשובה הנכונה (לא חובה)';
+        r.setAttribute('aria-label', 'אפשרות ' + (i + 1) + ' נכונה');
+        r.onclick = () => { if (q.pollCorrect === i) { q.pollCorrect = -1; r.checked = false; } else q.pollCorrect = i; touched(); };
+        row.appendChild(r);
+      }
       if (q.type === 'quiz') {
         const r = el('input'); r.type = 'radio'; r.name = group; r.checked = q.correct === i; r.title = 'התשובה הנכונה';
         r.setAttribute('aria-label', 'תשובה ' + (i + 1) + ' נכונה');
@@ -375,9 +395,21 @@ function questionCard(q, qi, number) {
       }
       const inp = el('input'); inp.value = q.options[i] || ''; inp.maxLength = 120;
       inp.placeholder = (q.type === 'poll' ? 'אפשרות ' : 'תשובה ') + (i + 1) + (i >= 2 ? ' (לא חובה)' : '');
-      inp.oninput = () => { q.options[i] = inp.value; touched(); };
+      inp.oninput = () => { q.options[i] = inp.value; touched(); sumUpd(); };
       row.append(el('span', 'dot o' + i), inp);
+      if (ctl) {
+        const pc = el('input', 'pct-in'); pc.type = 'number'; pc.min = 0; pc.max = 100; pc.value = q.shown[i] || 0; pc.title = 'אחוזים שיוצגו';
+        pc.setAttribute('aria-label', 'אחוזים לאפשרות ' + (i + 1));
+        pc.oninput = () => { q.shown[i] = Math.max(0, Math.min(100, parseInt(pc.value, 10) || 0)); touched(); sumUpd(); };
+        row.append(pc, el('span', 'pct-sign', '%'));
+      }
       card.appendChild(row);
+    }
+    if (ctl) {
+      const foot = el('div', 'ctl-foot');
+      sumEl = el('span', 'ctl-sum');
+      foot.append(sumEl, el('span', 'hint', '◉ = תשובה נכונה (לחיצה נוספת מבטלת)'));
+      card.appendChild(foot); sumUpd();
     }
   }
 
@@ -1596,7 +1628,7 @@ function onQuestion(q) {
   clearInterval(autoInt);
   lastQuestion = q;
   show('v-q');
-  $('q-num').textContent = (q.type === 'poll' ? '📊 סקר ' : 'שאלה ') + q.number + ' / ' + q.count;
+  $('q-num').textContent = (q.type === 'poll' || q.asPoll ? '📊 סקר ' : 'שאלה ') + q.number + ' / ' + q.count;
   const badges = [];
   if (q.double) badges.push('⭐ ניקוד כפול!');
   if (q.type === 'poll') badges.push('📊 סקר - אין תשובה נכונה');
@@ -1674,26 +1706,29 @@ function onReveal(r) {
     r.closest.forEach((c, i) => { const li = el('li', i === 0 ? 'top3' : ''); li.append(el('span', '', (i === 0 ? '🎯 ' : (i + 1) + '. ') + (c.emoji ? c.emoji + ' ' : '') + c.name + ' - ניחש ' + c.value), el('span', '', '+' + c.points)); cl.appendChild(li); });
   }
   // כמה צדקו וכמה טעו
-  $('rev-split').classList.toggle('hidden', !r.split || !(r.split.right + r.split.wrong));
+  $('rev-split').classList.toggle('hidden', !r.split || !(r.split.fixed || r.split.right + r.split.wrong));
   if (r.split) {
     const sp = r.split;
-    $('split-right').style.width = Math.max(sp.right ? 12 : 0, sp.rightPct) + '%';
-    $('split-right').textContent = sp.right ? '✓ ' + sp.rightPct + '%' : '';
-    $('split-wrong').textContent = sp.wrong ? sp.wrongPct + '% ✗' : '';
-    $('split-rl').textContent = sp.right + ' צדקו';
-    $('split-wl').textContent = sp.wrong + ' טעו' + (sp.none ? ' · ' + sp.none + ' לא ענו' : '');
+    const hasR = sp.fixed ? sp.rightPct > 0 : sp.right, hasW = sp.fixed ? sp.wrongPct > 0 : sp.wrong;
+    $('split-right').style.width = Math.max(hasR ? 12 : 0, sp.rightPct) + '%';
+    $('split-right').textContent = hasR ? '✓ ' + sp.rightPct + '%' : '';
+    $('split-wrong').textContent = hasW ? sp.wrongPct + '% ✗' : '';
+    $('split-rl').textContent = sp.fixed ? 'צדקו' : sp.right + ' צדקו';
+    $('split-wl').textContent = sp.fixed ? 'טעו' : sp.wrong + ' טעו' + (sp.none ? ' · ' + sp.none + ' לא ענו' : '');
   }
   $('rev-elim').classList.toggle('hidden', r.survivors === undefined);
   if (r.survivors !== undefined) $('rev-elim').textContent = '🚪 נשארו במשחק: ' + r.survivors + (r.outNow ? ' · הודחו עכשיו: ' + r.outNow : ' · אף אחד לא הודח בשאלה הזו');
   $('rev-teams-box').classList.toggle('hidden', !r.teams);
   renderTeams($('rev-teams'), r.teams);
-  if (!isNum) r.counts.forEach((c, i) => {
+  // סקר מבוקר: האחוזים שנקבעו מראש
+  const shown = r.shown, sMax = shown ? Math.max(1, ...shown) : 1;
+  if (!isNum) (shown || r.counts).forEach((c, i) => {
     if (!q.options[i].trim()) return;
-    const b = el('div', 'bar o' + i, (!poll && i === r.correct ? '✔ ' : '') + c);
-    b.style.height = Math.max(18, (c / max) * 100) + '%';
+    const b = el('div', 'bar o' + i, (!poll && i === r.correct ? '✔ ' : '') + c + (shown ? '%' : ''));
+    b.style.height = Math.max(18, (c / (shown ? sMax : max)) * 100) + '%';
     bars.appendChild(b);
   });
-  if (!isNum) renderOpts($('rev-opts'), q.options, poll ? -1 : r.correct, poll ? r.counts : null, r.total);
+  if (!isNum) renderOpts($('rev-opts'), q.options, poll ? -1 : r.correct, shown || (poll ? r.counts : null), shown ? 100 : r.total);
   $('rev-board-box').classList.toggle('hidden', poll);
   const board = $('rev-board'); board.innerHTML = '';
   r.leaderboard.forEach((p, i) => board.appendChild(boardRow(p, i)));

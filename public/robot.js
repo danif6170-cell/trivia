@@ -140,7 +140,7 @@ const Robot = (() => {
   }
   const answerLine = a => 'התשובה הנכונה: ' + a + '.';
   const findQ = text => (api.quiz() || []).find(x => x.text === text);
-  const bucket = sp => !sp || !(sp.right + sp.wrong) || !sp.right ? 'none' : sp.rightPct >= 80 ? 'great' : sp.rightPct >= 40 ? 'good' : 'hard';
+  const bucket = sp => !sp || (sp.fixed ? !sp.rightPct : !(sp.right + sp.wrong) || !sp.right) ? 'none' : sp.rightPct >= 80 ? 'great' : sp.rightPct >= 40 ? 'good' : 'hard';
   const introOf = (n, count) => n === 1 ? 'שאלה ראשונה!' : n === count ? 'שאלה אחרונה!' : 'שאלה ' + n + '.';
 
   return {
@@ -255,8 +255,8 @@ const Robot = (() => {
       // משפט ראשון מיד, ובינתיים ה-AI כותב את התגובה
       let first, fb, facts;
       if (r.type === 'poll') {
-        const top = r.counts.indexOf(Math.max(...r.counts));
-        first = r.total ? 'רוב המשתתפים בחרו: ' + q.options[top] + '.' : 'אף אחד לא הצביע הפעם.';
+        const cs = r.shown || r.counts, top = cs.indexOf(Math.max(...cs));
+        first = r.shown ? 'רוב המשתתפים בחרו: ' + q.options[top] + ', ' + ltr(cs[top]) + ' אחוז.' : r.total ? 'רוב המשתתפים בחרו: ' + q.options[top] + '.' : 'אף אחד לא הצביע הפעם.';
         facts = { type: 'סקר', question: q.text, winner: q.options[top], votes: r.total };
         fb = { text: 'תודה שהצבעתם!', mood: 'warm' };
       } else {
@@ -266,13 +266,15 @@ const Robot = (() => {
         const lead = (r.leaderboard || [])[0];
         facts = {
           question: q.text, correctAnswer: ans, questionNumber: q.number, totalQuestions: q.count, isLast: !!r.isLast,
-          right: sp.right, wrong: sp.wrong, noAnswer: sp.none, rightPercent: sp.rightPct,
+          ...(sp.fixed ? {} : { right: sp.right, wrong: sp.wrong, noAnswer: sp.none }), rightPercent: sp.rightPct,
           fastest: r.fastest ? r.fastest.name + ' (' + r.fastest.seconds + ' שניות)' : null,
           leader: lead ? lead.name + ' עם ' + lead.score + ' נקודות' : null, leaderJustMovedUp: !!(lead && lead.move > 0),
           eliminatedNow: r.outNow || 0,
         };
         const parts = [];
-        if (sp.right + sp.wrong > 0) {
+        if (sp.fixed) {
+          parts.push(sp.rightPct >= 85 ? 'כמעט כולם ידעו! ' + ltr(sp.rightPct) + ' אחוז.' : sp.rightPct <= 30 ? 'שאלה קשה! רק ' + ltr(sp.rightPct) + ' אחוז צדקו.' : ltr(sp.rightPct) + ' אחוז צדקו.');
+        } else if (sp.right + sp.wrong > 0) {
           if (sp.rightPct >= 85) parts.push('כמעט כולם ידעו! ' + sp.rightPct + ' אחוז.');
           else if (sp.rightPct <= 30) parts.push('שאלה קשה! ' + (sp.right ? 'רק ' + many(sp.right, 'אחד צדק', 'צדקו') : 'אף אחד לא צדק') + '.');
           else parts.push(many(sp.right, 'אחד צדק', 'צדקו') + ' ו' + many(sp.wrong, 'אחד טעה', 'טעו') + '.');

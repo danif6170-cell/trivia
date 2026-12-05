@@ -129,7 +129,7 @@ socket.on('connect', () => {
 
 socket.on('question', q => {
   show('v-q');
-  $('q-num').textContent = (q.type === 'poll' ? '📊 סקר ' : 'שאלה ') + q.number + ' מתוך ' + q.count + (q.double ? ' · ⭐ ניקוד כפול' : '');
+  $('q-num').textContent = (q.type === 'poll' || q.asPoll ? '📊 סקר ' : 'שאלה ') + q.number + ' מתוך ' + q.count + (q.double ? ' · ⭐ ניקוד כפול' : '');
   $('q-text').textContent = q.text;
   const box = $('q-opts');
   box.innerHTML = '';
@@ -234,12 +234,13 @@ socket.on('result', r => {
   if (r.team) lines.push('👥 קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
   lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginTop = '6px'; $('res-sub').appendChild(d); });
   const sp = r.split;
-  $('res-split').classList.toggle('hidden', !sp || !(sp.right + sp.wrong));
+  $('res-split').classList.toggle('hidden', !sp || !(sp.fixed || sp.right + sp.wrong));
   if (sp) {
-    $('rs-right').style.width = Math.max(sp.right ? 14 : 0, sp.rightPct) + '%';
-    $('rs-right').textContent = sp.right ? sp.rightPct + '%' : '';
-    $('rs-wrong').textContent = sp.wrong ? sp.wrongPct + '%' : '';
-    $('rs-rl').textContent = sp.right + ' צדקו'; $('rs-wl').textContent = sp.wrong + ' טעו';
+    const hasR = sp.fixed ? sp.rightPct > 0 : sp.right, hasW = sp.fixed ? sp.wrongPct > 0 : sp.wrong;
+    $('rs-right').style.width = Math.max(hasR ? 14 : 0, sp.rightPct) + '%';
+    $('rs-right').textContent = hasR ? sp.rightPct + '%' : '';
+    $('rs-wrong').textContent = hasW ? sp.wrongPct + '%' : '';
+    $('rs-rl').textContent = sp.fixed ? 'צדקו' : sp.right + ' צדקו'; $('rs-wl').textContent = sp.fixed ? 'טעו' : sp.wrong + ' טעו';
   }
   $('res-extra').textContent = r.justOut ? '🚪 הודחת מהמשחק - אפשר להמשיך לצפות' : r.eliminated ? '👀 צופה' : '';
 });
