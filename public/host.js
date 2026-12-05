@@ -1377,21 +1377,36 @@ function openLobby(title, code, players) {
   $('lobby-qr').src = '/api/qr?code=' + code;
   $('phone-join').classList.toggle('hidden', !status.phone);
   if (status.phone) $('phone-join').textContent = '📞 בלי סמארטפון? חייגו ' + status.phone + ' והקישו את הקוד';
+  lobbyKnown = null; joinQueue = [];
   renderPlayers(players);
   show('v-lobby');
   $('lobby-start').textContent = gameSettings.robot ? '🤖 הרובוט מתחיל את המשחק' : '▶️ התחלה';
   Robot.onLobby(code);
 }
 
+// מתחברים חדשים: השם קופץ בגדול על המסך + מודגש ברשימה
+let lobbyKnown = null, joinQueue = [], joinTimer = null;
+function announceJoins() {
+  if (joinTimer || !joinQueue.length) return;
+  const batch = joinQueue.splice(0, joinQueue.length > 4 ? joinQueue.length : 1);
+  const b = $('join-banner');
+  b.textContent = batch.length === 1 ? '👋 ברוך הבא, ' + batch[0] + '!' : '👋 ' + batch.slice(0, 3).join(', ') + (batch.length > 3 ? ' ועוד ' + (batch.length - 3) : '') + ' הצטרפו!';
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  joinTimer = setTimeout(() => { joinTimer = null; b.classList.remove('show'); setTimeout(announceJoins, 250); }, batch.length === 1 ? 1800 : 2600);
+}
 function renderPlayers(players) {
   if (typeof Robot !== 'undefined') Robot.onPlayers(players);
+  const fresh = new Set();
+  if (lobbyKnown === null) lobbyKnown = new Set(players.map(p => p.name)); // מי שכבר היה - בלי הכרזה
+  else for (const p of players) if (!lobbyKnown.has(p.name)) { lobbyKnown.add(p.name); fresh.add(p.name); if (view === 'v-lobby') joinQueue.push((p.emoji ? p.emoji + ' ' : '') + p.name); }
+  if (fresh.size) { announceJoins(); if (view === 'v-lobby') sfx.pop && sfx.pop(); }
   $('lobby-count').textContent = players.length;
   const box = $('lobby-players');
   box.innerHTML = '';
   // ברשימה ארוכה מציגים את האחרונים שהצטרפו
   const shown = players.length > 150 ? players.slice(-150) : players;
   for (const p of shown) {
-    const c = el('button', 'chip' + (p.online ? '' : ' off') + (p.team !== undefined ? ' tb' : ''), (p.emoji ? p.emoji + ' ' : p.phone ? '📞 ' : '') + p.name);
+    const c = el('button', 'chip' + (p.online ? '' : ' off') + (p.team !== undefined ? ' tb' : '') + (fresh.has(p.name) ? ' new' : ' still'), (p.emoji ? p.emoji + ' ' : p.phone ? '📞 ' : '') + p.name);
     c.type = 'button'; c.title = 'הוצאה מהמשחק';
     if (p.team !== undefined) tcol(c, p.team);
     c.onclick = () => { if (confirm('להוציא את ' + p.name + ' מהמשחק?')) socket.emit('host:kick', { name: p.name }); };
