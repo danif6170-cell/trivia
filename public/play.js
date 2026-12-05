@@ -264,6 +264,13 @@ socket.on('kicked', () => {
   $('join-err').textContent = 'הוצאת מהמשחק על ידי המנחה';
 });
 
+socket.on('renamed', r => {
+  if (!r || !r.name) return;
+  if (joined) { joined.name = r.name; sessionStorage.setItem('trivia-joined', JSON.stringify(joined)); }
+  localStorage.setItem('trivia-name', r.name);
+  document.querySelectorAll('.my-name').forEach(e => { e.textContent = r.name; });
+});
+
 socket.on('replaced', () => {
   joined = null;
   show('v-res');

@@ -406,3 +406,43 @@ test('who answered is sent to the host screen (name only, not the answer); faste
     assert.equal(r.fastest.name, 'בני');
   } finally { await ctx.close(); }
 });
+
+test('host manages players during the game: add (no phone), answer for them, rename, adjust score, team, remove', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { teams: 2, scoring: 'fixed', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 20 }, { text: 'ש2', options: ['א', 'ב'], correct: 1, time: 20 }] });
+    const a = await join(ctx, code, 'אבי');
+    let r = await emit(host, 'host:addPlayer', { name: 'סבא', team: 1 });
+    assert.equal(r.ok, true);
+    const sabba = r.players.find(p => p.name === 'סבא');
+    assert.equal(sabba.manual, true); assert.equal(sabba.team, 1);
+    assert.equal((await emit(host, 'host:addPlayer', { name: 'אבי' })).error, 'השם תפוס');
+    // שאלה: המנחה עונה במקום סבא
+    const q = once(host, 'question'); host.emit('host:next'); await q;
+    let list = (await emit(host, 'host:players', {})).players;
+    assert.equal(list.find(p => p.name === 'סבא').canAnswer, true);
+    r = await emit(host, 'host:answerFor', { name: 'סבא', choice: 0 });
+    assert.equal(r.ok, true);
+    assert.equal((await emit(host, 'host:answerFor', { name: 'סבא', choice: 1 })).error, 'כבר ענה');
+    const rev = once(host, 'reveal'); a.emit('player:answer', { choice: 1 }); host.emit('host:reveal'); await rev;
+    list = (await emit(host, 'host:players', {})).players;
+    assert.equal(list.find(p => p.name === 'סבא').score, 1000, 'manual answer scored');
+    // שם, ניקוד, קבוצה
+    const renamed = once(a, 'renamed');
+    r = await emit(host, 'host:renamePlayer', { name: 'אבי', newName: 'אבי כהן' });
+    assert.equal(r.ok, true); assert.equal((await renamed).name, 'אבי כהן');
+    r = await emit(host, 'host:adjustScore', { name: 'אבי כהן', delta: 250 });
+    assert.equal(r.players.find(p => p.name === 'אבי כהן').score, 250);
+    r = await emit(host, 'host:adjustScore', { name: 'אבי כהן', delta: -9999 });
+    assert.equal(r.players.find(p => p.name === 'אבי כהן').score, 0, 'never below zero');
+    r = await emit(host, 'host:setTeam', { name: 'סבא', team: 0 });
+    assert.equal(r.players.find(p => p.name === 'סבא').team, 0);
+    assert.ok((await emit(host, 'host:setTeam', { name: 'סבא', team: 9 })).error);
+    // הסרה
+    host.emit('host:kick', { name: 'סבא' }); await sleep(150);
+    list = (await emit(host, 'host:players', {})).players;
+    assert.deepEqual(list.map(p => p.name), ['אבי כהן']);
+    // רק המנחה
+    assert.ok((await emit(a, 'host:addPlayer', { name: 'פורץ' })).error);
+  } finally { await ctx.close(); }
+});

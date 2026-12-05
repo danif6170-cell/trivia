@@ -71,6 +71,9 @@ function show(v) {
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   syncMusic(v);
   $('end-anytime').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  $('manage-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  if (!['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v)) $('manage-panel').classList.add('hidden');
+  else if (!$('manage-panel').classList.contains('hidden')) loadManage();
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
   const admin = ADMIN_VIEWS.includes(v);
   $('nav').classList.toggle('hidden', !admin);
@@ -1316,6 +1319,7 @@ function connectSocket() {
   socket.on('question', onQuestion);
   socket.on('slide', onSlide);
   socket.on('answered', a => {
+    if (!$('manage-panel').classList.contains('hidden')) loadManage();
     $('q-answered').textContent = a.answered; $('q-total').textContent = a.playerCount;
     const all = a.playerCount > 0 && a.answered >= a.playerCount;
     $('q-skip').classList.toggle('pulse-btn', all);
@@ -1396,6 +1400,7 @@ function announceJoins() {
 }
 function renderPlayers(players) {
   if (typeof Robot !== 'undefined') Robot.onPlayers(players);
+  if (!$('manage-panel').classList.contains('hidden')) loadManage();
   const fresh = new Set();
   if (lobbyKnown === null) lobbyKnown = new Set(players.map(p => p.name)); // מי שכבר היה - בלי הכרזה
   else for (const p of players) if (!lobbyKnown.has(p.name)) { lobbyKnown.add(p.name); fresh.add(p.name); if (view === 'v-lobby') joinQueue.push((p.emoji ? p.emoji + ' ' : '') + p.name); }
@@ -1433,6 +1438,98 @@ function backToEditor() {
 $('lobby-cancel').onclick = () => { if (game) socket.emit('host:close'); backToEditor(); };
 $('end-back').onclick = backToEditor;
 // סיום משחק בכל שלב: בלובי - סגירה; אחרי שהתחיל - מעבר למנצחים (התוצאות נשמרות)
+// ---------- ניהול משתתפים בזמן המשחק ----------
+let manageData = null;
+function openManage(on) {
+  const p = $('manage-panel');
+  const show = on === undefined ? p.classList.contains('hidden') : on;
+  p.classList.toggle('hidden', !show);
+  if (show) { loadManage(); setTimeout(() => $('mp-name').focus(), 50); }
+}
+function loadManage() {
+  if (!socket || !game) return;
+  socket.emit('host:players', {}, r => { if (r && !r.error) { manageData = r; renderManage(); } });
+}
+function mAct(ev, payload) {
+  return new Promise(resolve => socket.emit(ev, payload, r => {
+    $('mp-err').textContent = r && r.error ? r.error : '';
+    if (r && r.players) { manageData.players = r.players; renderManage(); }
+    resolve(r || {});
+  }));
+}
+function renderManage() {
+  if (!manageData) return;
+  const list = manageData.players, q = lastQuestion, inQ = view === 'v-q' && q;
+  $('mp-count').textContent = '(' + list.length + ')';
+  const ts = $('mp-team');
+  ts.classList.toggle('hidden', !gameSettings.teams);
+  if (gameSettings.teams && ts.options.length !== gameSettings.teams + 1) {
+    ts.innerHTML = '<option value="">🎲 קבוצה אוטומטית</option>' + gameSettings.teamNames.map((n, i) => '<option value="' + i + '"></option>').join('');
+    gameSettings.teamNames.forEach((n, i) => { ts.options[i + 1].textContent = n; });
+  }
+  const f = $('mp-search').value.trim();
+  const box = $('mp-list'); box.innerHTML = '';
+  if (!list.length) box.appendChild(el('p', 'hint', 'אין עדיין משתתפים'));
+  for (const p of list) {
+    if (f && !p.name.includes(f)) continue;
+    const row = el('div', 'mp-row' + (p.online || p.manual ? '' : ' off') + (p.eliminated ? ' out' : ''));
+    const top = el('div', 'mp-top');
+    const nm = el('span', 'mp-name', p.rank + '. ' + (p.emoji ? p.emoji + ' ' : '') + p.name);
+    const badges = el('span', 'mp-badges');
+    if (p.manual) badges.appendChild(el('span', 'mp-badge', '✍️ ידני'));
+    else if (p.phone) badges.appendChild(el('span', 'mp-badge', '📞'));
+    if (!p.online && !p.manual) badges.appendChild(el('span', 'mp-badge gray', 'מנותק'));
+    if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
+    if (inQ) badges.appendChild(el('span', 'mp-badge ' + (p.answered ? 'green' : 'gray'), p.answered ? '✓ ענה' : 'עוד לא ענה'));
+    top.append(nm, badges, el('span', 'mp-score', p.score));
+    row.appendChild(top);
+    const acts = el('div', 'mp-acts');
+    const btn = (t, title, fn, cls) => { const b = el('button', 'small ' + (cls || 'secondary'), t); b.type = 'button'; b.title = title; b.onclick = fn; acts.appendChild(b); return b; };
+    btn('✏️', 'שינוי שם', async () => { const n = prompt('שם חדש ל' + p.name + ':', p.name); if (n && n.trim() !== p.name) await mAct('host:renamePlayer', { name: p.name, newName: n }); });
+    btn('+100', 'הוספת 100 נקודות', () => mAct('host:adjustScore', { name: p.name, delta: 100 }));
+    btn('−100', 'הורדת 100 נקודות', () => mAct('host:adjustScore', { name: p.name, delta: -100 }));
+    btn('±', 'שינוי ניקוד בכמות אחרת', async () => { const d = prompt('כמה נקודות להוסיף ל' + p.name + '? (מספר שלילי מוריד)', '500'); if (d !== null && Number(d)) await mAct('host:adjustScore', { name: p.name, delta: Number(d) }); });
+    if (gameSettings.teams) {
+      const sel = el('select', 'mp-teamsel'); sel.title = 'העברה לקבוצה';
+      gameSettings.teamNames.forEach((n, i) => { const o = el('option', '', n); o.value = i; if (p.team === i) o.selected = true; sel.appendChild(o); });
+      sel.onchange = () => mAct('host:setTeam', { name: p.name, team: Number(sel.value) });
+      acts.appendChild(sel);
+    }
+    btn('🗑', 'הוצאה מהמשחק', async () => { if (confirm('להוציא את ' + p.name + ' מהמשחק?')) { socket.emit('host:kick', { name: p.name }); setTimeout(loadManage, 300); } }, 'danger');
+    row.appendChild(acts);
+    // תשובה במקומו
+    if (inQ && p.canAnswer) {
+      const ans = el('div', 'mp-answer');
+      ans.appendChild(el('span', '', 'לענות במקומו:'));
+      if (q.type === 'number') {
+        const inp = el('input'); inp.type = 'number'; inp.step = 'any'; inp.placeholder = 'מספר';
+        const go = el('button', 'small', 'שליחה'); go.type = 'button';
+        go.onclick = () => { if (inp.value !== '') mAct('host:answerFor', { name: p.name, value: Number(inp.value) }); };
+        ans.append(inp, go);
+      } else {
+        q.options.forEach((o, i) => {
+          if (!o.trim()) return;
+          const b = el('button', 'small mp-opt o' + i, (i + 1) + ' ' + o); b.type = 'button';
+          b.onclick = () => mAct('host:answerFor', { name: p.name, choice: i });
+          ans.appendChild(b);
+        });
+      }
+      row.appendChild(ans);
+    }
+    box.appendChild(row);
+  }
+}
+$('manage-btn').onclick = () => openManage();
+$('mp-close').onclick = () => openManage(false);
+$('mp-search').oninput = renderManage;
+$('mp-add').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('mp-name').value.trim(); if (!name) return;
+  const t = $('mp-team').value;
+  const r = await mAct('host:addPlayer', { name, team: t === '' ? undefined : Number(t) });
+  if (r.ok) { $('mp-name').value = ''; toast('נוסף: ' + name); }
+};
+
 function endAnytime() {
   if (!game || !socket) return;
   if (view === 'v-lobby') {
@@ -1492,6 +1589,7 @@ function renderMedia(box, image, video, autoplay) {
 
 let autoTopTimer = null;
 function onQuestion(q) {
+  setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   $('q-who').innerHTML = '';
   setTimeout(() => Robot.onQuestion(q), 50);
   clearTimeout(autoTopTimer); toggleTop(false);
@@ -1550,6 +1648,7 @@ function onSlide(s) {
 }
 
 function onReveal(r) {
+  setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   setTimeout(() => Robot.onReveal(r, lastQuestion), 50);
   // 10 המובילים אוטומטית כל X שאלות (אחרי כמה שניות של התשובה)
   clearTimeout(autoTopTimer);
@@ -1728,6 +1827,7 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
   if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); return; }
+  if ((k === 'u' || k === 'U' || k === 'ו') && !$('manage-btn').classList.contains('hidden')) { openManage(); return; }
   if ((k === 'E' || k === 'ק') && e.shiftKey && !$('end-anytime').classList.contains('hidden')) { endAnytime(); return; }
   if ((k === 'm' || k === 'M' || k === 'צ') && MUSIC_FOR[view]) { Music.toggleMute(); renderMusicCtl(); return; }
   if ((k === 'n' || k === 'N' || k === 'מ') && view === 'v-q') { if (!$('q-note-btn').classList.contains('hidden')) $('q-note').classList.toggle('hidden'); return; }

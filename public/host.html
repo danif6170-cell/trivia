@@ -524,6 +524,22 @@
     <button type="button" id="robot-hold" class="robot-hold" title="עצירה / המשך של המנחה הרובוט">⏸ עצירה</button>
   </div>
 </div>
+<button type="button" id="manage-btn" class="manage-btn hidden" title="ניהול משתתפים (U)">👥 משתתפים</button>
+<aside id="manage-panel" class="manage-panel hidden" aria-label="ניהול משתתפים">
+  <div class="mp-head">
+    <h2>👥 ניהול משתתפים <span id="mp-count"></span></h2>
+    <button type="button" id="mp-close" class="secondary small shrink" aria-label="סגירה">✕</button>
+  </div>
+  <form id="mp-add" class="mp-add">
+    <input id="mp-name" maxlength="20" placeholder="שם משתתף להוספה" aria-label="שם משתתף להוספה">
+    <select id="mp-team" class="hidden" aria-label="קבוצה"></select>
+    <button type="submit" class="shrink">➕ הוספה</button>
+  </form>
+  <p class="hint">משתתף שנוסף כאן משחק בלי טלפון: אתה עונה במקומו בזמן השאלה. אפשר גם לענות במקום מי שהטלפון שלו כבה.</p>
+  <input id="mp-search" placeholder="🔍 חיפוש" aria-label="חיפוש משתתף">
+  <p id="mp-err" class="err"></p>
+  <div id="mp-list" class="mp-list"></div>
+</aside>
 <button type="button" id="end-anytime" class="end-anytime hidden" title="סיום המשחק עכשיו והצגת המנצחים (Shift+E)">⏹ סיום משחק</button>
 <div id="music-ctl" class="music-ctl hidden">
   <button type="button" id="music-mute" title="השתקה / הפעלה של המוזיקה (M)" aria-label="השתקת מוזיקה">🎵</button>
