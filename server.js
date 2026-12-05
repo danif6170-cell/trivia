@@ -161,8 +161,13 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   // המנחה הרובוט: קול טבעי ומשפטים מה-AI
   api.post('/robot/tts', wrap(async (req, res) => {
     const b = req.body || {};
-    const audio = await hostAI.tts({ text: b.text, mood: b.mood, voice: b.voice });
-    res.set('Content-Type', 'audio/wav').set('Cache-Control', 'private, max-age=86400').send(audio);
+    const t0 = Date.now();
+    const audio = await hostAI.tts({ text: b.text, mood: b.mood, voice: b.voice, model: req.user.role === 'admin' ? b.model : undefined });
+    res.set('Content-Type', 'audio/wav').set('X-TTS-Ms', String(Date.now() - t0)).set('Cache-Control', 'private, max-age=86400').send(audio);
+  }));
+  api.post('/robot/prepare', wrap(async (req, res) => {
+    const b = req.body || {};
+    res.json(await hostAI.prepare({ question: b.question, answer: b.answer, type: b.type, number: Number(b.number) || 1, count: Number(b.count) || 1, persona: b.persona, notes: b.notes }));
   }));
   api.post('/robot/line', wrap(async (req, res) => {
     const b = req.body || {};

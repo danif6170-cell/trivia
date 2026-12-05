@@ -8,6 +8,11 @@ const Robot = (() => {
   let lastReveal = null, lobbyTimer = null, browserVoice = null;
   let current = null;      // השמעה נוכחית (Audio)
   const audioCache = new Map(); // מפתח -> Promise<blobURL>
+  let aiBroken = false;          // הקול הטבעי נכשל (לא רק איטי)
+  const prepared = new Map();    // מספר שאלה -> תגובות מוכנות לכל תוצאה
+  const kudosFor = new Set();
+  const kudos = name => 'כל הכבוד, ' + name + '!';
+  const warm = (t, m) => { if (voiceMode() === 'ai' && !aiBroken) aiAudio(t, m).catch(() => {}); };
 
   const $ = id => document.getElementById(id);
   const later = (fn, ms) => { const t = setTimeout(() => { timers = timers.filter(x => x !== t); fn(); }, ms); timers.push(t); return t; };
@@ -75,15 +80,18 @@ const Robot = (() => {
     box.classList.remove('talk'); void box.offsetWidth; box.classList.add('talk');
     const spoken = (opts.speak || text).replace(/[⁦-⁩]/g, '');
     const minMs = Math.min(9000, 1200 + text.length * 55);
-    const mode = opts.mode || voiceMode();
+    const mode = opts.mode || (aiBroken ? 'browser' : voiceMode());
     duck(true);
     try {
       if (mode === 'ai') {
         try {
-          const url = await Promise.race([aiAudio(spoken, mood, opts.voice), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 9000))]);
+          const url = await Promise.race([aiAudio(spoken, mood, opts.voice), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), opts.wait || 6000))]);
           await playUrl(url);
           return;
-        } catch { /* נופלים לקול הדפדפן */ }
+        } catch (e) {
+          if (e.message !== 'slow') aiBroken = true; // השרת לא מצליח - מעכשיו קול הדפדפן
+          else { await new Promise(r => later(r, minMs)); return; } // לא מוכן בזמן: רק בועה
+        }
       }
       if (mode !== 'off') { const p = speakBrowser(spoken, mood); if (p) { await p; return; } }
       await new Promise(r => later(r, minMs));
@@ -123,6 +131,16 @@ const Robot = (() => {
     if (opts.join(' ').length < 120) text = dot(text) + opts.join('. ');
     return text;
   }
+  // התשובה הנכונה מתוך החידון (המנחה מכיר את השאלות)
+  function answerOf(q) {
+    if (q.type === 'number') return String(q.answerNum);
+    if (q.type === 'tf') return q.correct === 0 ? 'נכון' : 'לא נכון';
+    if (q.type === 'quiz') return (q.options || [])[q.correct] || '';
+    return '';
+  }
+  const answerLine = a => 'התשובה הנכונה: ' + a + '.';
+  const findQ = text => (api.quiz() || []).find(x => x.text === text);
+  const bucket = sp => !sp || !(sp.right + sp.wrong) || !sp.right ? 'none' : sp.rightPct >= 80 ? 'great' : sp.rightPct >= 40 ? 'good' : 'hard';
   const introOf = (n, count) => n === 1 ? 'שאלה ראשונה!' : n === count ? 'שאלה אחרונה!' : 'שאלה ' + n + '.';
 
   return {
@@ -152,11 +170,23 @@ const Robot = (() => {
     prefetch() {
       if (voiceMode() !== 'ai') return;
       const qs = (api.quiz() || []).filter(q => q.type !== 'slide').slice(0, 60);
-      const jobs = [['מתחילים! בהצלחה לכולם. שלוש, שתיים, אחת!', 'excited']];
-      qs.forEach((q, i) => { jobs.push([introOf(i + 1, qs.length), i + 1 === qs.length ? 'tension' : 'excited']); jobs.push([questionBody(q), 'warm']); });
+      // לפי הסדר שבו יידרשו: פתיחה, שאלה 1, שאלה 2... ובסוף הסיום
+      const jobs = [['מתחילים! בהצלחה לכולם. שלוש, שתיים, אחת!', 'excited'], ['כולם ענו! בואו נראה...', 'tension']];
+      qs.forEach((q, i) => {
+        jobs.push([introOf(i + 1, qs.length), i + 1 === qs.length ? 'tension' : 'excited']);
+        jobs.push([questionBody(q), 'warm']);
+        const a = answerOf(q); if (a) jobs.push([answerLine(a), 'excited']);
+        if (i === 1) jobs.push(['בואו נציץ בטבלה!', 'excited']);
+      });
+      jobs.push(['וזו הייתה השאלה האחרונה! ועכשיו... רגע האמת.', 'tension'], ['במקום השלישי...', 'tension'], ['במקום השני...', 'tension'], ['ובמקום הראשון...', 'tension'], ['תודה לכולם, היה כיף גדול!', 'celebrate']);
       let k = 0;
       const run = () => { if (k >= jobs.length || !active) return; const [t, m] = jobs[k++]; aiAudio(t, m).catch(() => {}).finally(() => setTimeout(run, 150)); };
-      run(); run(); // שתיים במקביל
+      for (let i = 0; i < 5; i++) run(); // חמש במקביל
+    },
+    // משתתפים חדשים: מכינים "כל הכבוד, X!" לכל אחד
+    onPlayers(list) {
+      if (!active) return;
+      for (const p of list || []) if (p && p.name && !kudosFor.has(p.name)) { kudosFor.add(p.name); warm(kudos(p.name), 'excited'); }
     },
     async onLobby(code) {
       if (!active) return;
@@ -167,7 +197,7 @@ const Robot = (() => {
         const fb = first ? { text: 'שלום וברוכים הבאים! איזה כיף שבאתם.', mood: 'warm' } : { text: n ? 'כבר ' + n + ' משתתפים! מי עוד מצטרף?' : 'מחכים לכם! הצטרפו עכשיו.', mood: 'excited' };
         const l = await aiLine(first ? 'welcome' : 'lobby_waiting', { players: n, quiz: api.title() }, fb);
         if (state !== 'lobby' || held) return;
-        await say(dot(l.text) + 'הקוד: ' + ltr(code), { mood: l.mood, speak: dot(l.text) + 'הקוד הוא: ' + spellCode(code) });
+        await say(dot(l.text) + 'הקוד: ' + ltr(code), { mood: l.mood, speak: dot(l.text) + 'הקוד הוא: ' + spellCode(code), wait: 25000 });
       };
       later(() => invite(true), 700);
       clearInterval(lobbyTimer);
@@ -184,6 +214,18 @@ const Robot = (() => {
       if (!active) return;
       state = 'question'; clear(); hush(); clearInterval(lobbyTimer); lobbyTimer = null;
       if (held) return;
+      const src = findQ(q.text), ans = src ? answerOf(src) : '';
+      if (ans) warm(answerLine(ans), 'excited');
+      if (q.type !== 'poll' && S().robotAI !== false && !prepared.has(q.number)) {
+        const st = S();
+        fetch('/api/robot/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q.text, answer: ans, type: q.type, number: q.number, count: q.count, persona: st.robotPersona, notes: st.robotNotes }) })
+          .then(r => (r.ok ? r.json() : null)).then(v => {
+            if (!v) return;
+            prepared.set(q.number, v);
+            for (const k of Object.keys(v)) warm(v[k].text, v[k].mood);
+          }).catch(() => {});
+      }
       const last = q.number === q.count;
       if (q.double) await say('שימו לב, ניקוד כפול!', { mood: 'tension' });
       if (state !== 'question') return;
@@ -195,7 +237,7 @@ const Robot = (() => {
       if (!active || held || state !== 'question') return;
       if (a.playerCount > 0 && a.answered >= a.playerCount) {
         state = 'all-answered'; hush();
-        say(pick(['כולם ענו! בואו נראה...', 'כל התשובות בפנים. רגע של מתח...', 'כולם ענו. ונראה מה התשובה...']), { mood: 'tension' }).then(() => api.reveal());
+        say('כולם ענו! בואו נראה...', { mood: 'tension', wait: 2500 }).then(() => api.reveal());
       }
     },
     onSlide(s) {
@@ -238,13 +280,15 @@ const Robot = (() => {
         if (r.fastest) parts.push('הכי מהיר: ' + r.fastest.name + '!');
         fb = { text: parts.join(' ') || 'ממשיכים!', mood: sp.rightPct <= 30 ? 'tension' : 'fun' };
       }
-      const linePromise = aiLine('reveal', facts, fb);
+      if (r.type !== 'poll') first = answerLine(r.type === 'number' ? String(r.answerNum) : r.type === 'tf' ? (r.correct === 0 ? 'נכון' : 'לא נכון') : q.options[r.correct]);
+      const ready = r.type !== 'poll' && prepared.get(q.number);
+      const l = ready && ready[bucket(r.split)] ? ready[bucket(r.split)] : fb;
       await say(first, { mood: 'excited' });
       if (state !== 'reveal' || held) return;
-      const l = await linePromise;
-      if (state !== 'reveal' || held) return;
       await say(l.text, { mood: l.mood });
-      this.afterReveal(r, 2000);
+      if (r.fastest && state === 'reveal' && !held) await say('⚡ הכי מהיר: ' + r.fastest.name + '! ' + (r.fastest.seconds ? ltr(r.fastest.seconds) + ' שניות' : ''), { mood: 'excited', speak: kudos(r.fastest.name) });
+      if (state !== 'reveal' || held) return;
+      this.afterReveal(r, 1500);
     },
     afterReveal(r, wait) {
       if (!active || held) return;
@@ -261,9 +305,8 @@ const Robot = (() => {
         if (topNow) {
           api.top(true);
           const lb = (r.leaderboard || []).slice(0, 3);
-          const l = await aiLine('leaderboard', { leaders: lb.map(x => ({ name: x.name, score: x.score })) },
-            { text: lb[0] ? 'בראש הטבלה: ' + lb[0].name + ', עם ' + lb[0].score + ' נקודות!' : 'בואו נראה את המובילים!', mood: 'excited' });
-          await say(l.text, { mood: l.mood });
+          await say('בואו נציץ בטבלה!', { mood: 'excited' });
+          if (lb[0] && state === 'reveal') await say(kudos(lb[0].name), { mood: 'excited' });
           await new Promise(res => later(res, 2500));
           api.top(false);
           if (state !== 'reveal' || held) return;
@@ -276,16 +319,16 @@ const Robot = (() => {
       state = 'end'; clear(); hush();
       const lb = r.leaderboard || [];
       const facts = { first: lb[0] && { name: lb[0].name, score: lb[0].score }, second: lb[1] && lb[1].name, third: lb[2] && lb[2].name, winningTeam: r.teams && r.teams[0] && r.teams[0].name, players: lb.length };
-      const parts = [];
-      if (lb[2]) parts.push('במקום השלישי: ' + lb[2].name + '.');
-      if (lb[1]) parts.push('במקום השני: ' + lb[1].name + '.');
-      if (lb[0]) parts.push('ובמקום הראשון... ' + lb[0].name + '! מזל טוב!');
       const linePromise = aiLine('game_over_thanks', facts, { text: 'תודה לכולם, היה כיף גדול!', mood: 'celebrate' });
       await new Promise(res => later(res, 900));
       if (r.teams && r.teams[0]) await say('הקבוצה המנצחת: ' + r.teams[0].name + '!', { mood: 'celebrate' });
-      if (parts.length && state === 'end') await say(parts.join(' '), { mood: 'celebrate' });
+      for (const [label, p] of [['במקום השלישי...', lb[2]], ['במקום השני...', lb[1]], ['ובמקום הראשון...', lb[0]]]) {
+        if (!p || state !== 'end') continue;
+        await say(label, { mood: 'tension' });
+        await say(kudos(p.name), { mood: 'celebrate' });
+      }
       const l = await linePromise;
-      if (state === 'end') await say(l.text, { mood: l.mood });
+      if (state === 'end') await say(l.text, { mood: l.mood, wait: 15000 });
     },
     async onPause(on, message) {
       if (!active) return;

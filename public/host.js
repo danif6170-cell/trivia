@@ -1384,6 +1384,7 @@ function openLobby(title, code, players) {
 }
 
 function renderPlayers(players) {
+  if (typeof Robot !== 'undefined') Robot.onPlayers(players);
   $('lobby-count').textContent = players.length;
   const box = $('lobby-players');
   box.innerHTML = '';
