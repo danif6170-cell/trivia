@@ -24,6 +24,14 @@
       <button type="button" class="tab active" data-tab="login">כניסה</button>
       <button type="button" class="tab" data-tab="signup" id="tab-signup">הרשמה</button>
     </div>
+    <p id="signup-paid" class="banner static hidden"></p>
+    <div id="pending-box" class="pending-box hidden" role="status">
+      <h2>⏳ החשבון נוצר וממתין לאישור</h2>
+      <p>אחרי שהתשלום יתקבל, המנהל יאשר את החשבון ותוכל להיכנס עם האימייל והסיסמה שבחרת.</p>
+      <p id="pending-price" class="pending-price"></p>
+      <p id="pending-note" class="muted"></p>
+      <a id="pending-pay" class="btn-link" target="_blank" rel="noopener">💳 מעבר לתשלום</a>
+    </div>
     <form id="login-form">
       <div id="signup-name-row" class="hidden">
         <label for="su-name">השם שלך</label>
@@ -306,6 +314,21 @@
 <div id="v-users" class="wrap hidden">
   <h1>👥 משתמשים</h1>
   <p class="users-summary" id="users-summary"></p>
+  <form class="card" id="signup-settings">
+    <h2>🔐 הרשמה של משתמשים חדשים</h2>
+    <div class="su-modes" role="radiogroup" aria-label="מצב הרשמה">
+      <label class="check"><input type="radio" name="su-mode" value="closed"> 🚫 סגורה - רק אני יוצר משתמשים</label>
+      <label class="check"><input type="radio" name="su-mode" value="paid"> 💳 בתשלום - נרשמים, ואני מאשר אחרי תשלום</label>
+      <label class="check"><input type="radio" name="su-mode" value="open"> ✅ פתוחה לכולם בחינם</label>
+    </div>
+    <div id="su-paid-fields" class="row">
+      <div class="shrink"><label for="su-price">מחיר (מוצג לנרשם)</label><input id="su-price" maxlength="40" placeholder="למשל: 49 ₪ לחודש"></div>
+      <div><label for="su-link">קישור לתשלום (https)</label><input id="su-link" dir="ltr" maxlength="500" placeholder="https://..."></div>
+    </div>
+    <div id="su-note-row"><label for="su-note">הודעה לנרשם (לא חובה)</label><input id="su-note" maxlength="400" placeholder="למשל: בהערות התשלום כתבו את האימייל שנרשמתם איתו"></div>
+    <p id="su-env" class="banner warn static hidden">ההרשמה חסומה בהגדרות השרת (ALLOW_SIGNUP=no). כדי לפתוח אותה צריך למחוק את ההגדרה הזו ב-Render.</p>
+    <button type="submit" class="shrink">💾 שמירה</button> <span id="su-saved" class="muted"></span>
+  </form>
   <form class="card row" id="user-form">
     <div><label for="nu-name">שם</label><input id="nu-name" maxlength="60"></div>
     <div><label for="nu-email">אימייל</label><input id="nu-email" dir="ltr" required></div>

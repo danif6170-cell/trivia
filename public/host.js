@@ -98,7 +98,7 @@ async function api(method, url, body) {
   } catch { throw new HttpError('אין חיבור לשרת', 0); }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !/\/api\/(login|signup|password)$/.test(url)) { showLogin(); throw new HttpError(data.error || 'נדרשת כניסה', 401); }
-  if (!res.ok) throw new HttpError(data.error || 'שגיאה (' + res.status + ')', res.status);
+  if (!res.ok) { const er = new HttpError(data.error || 'שגיאה (' + res.status + ')', res.status); er.data = data; throw er; }
   return data;
 }
 
@@ -129,11 +129,29 @@ function setLoginMode(m) {
   $('login-btn').textContent = m === 'signup' ? 'יצירת חשבון' : 'כניסה';
   $('password').autocomplete = m === 'signup' ? 'new-password' : 'current-password';
   $('login-err').textContent = '';
+  const si = status.signupInfo || {};
+  $('signup-paid').classList.toggle('hidden', !(si.mode === 'paid' && m === 'signup'));
+  $('pending-box').classList.add('hidden'); $('login-form').classList.remove('hidden');
+}
+// חשבון שממתין לאישור תשלום
+function showPending(pay) {
+  pay = pay || {};
+  $('pending-box').classList.remove('hidden');
+  $('login-form').classList.add('hidden'); $('signup-paid').classList.add('hidden');
+  $('pending-price').textContent = pay.price ? 'סכום: ' + pay.price : '';
+  $('pending-note').textContent = pay.note || '';
+  const a = $('pending-pay');
+  a.classList.toggle('hidden', !pay.payLink);
+  if (pay.payLink) a.href = pay.payLink;
 }
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => setLoginMode(t.dataset.tab));
 function showLogin() {
   show('v-login');
   $('tab-signup').classList.toggle('hidden', status.signup === false);
+  const si = status.signupInfo || {};
+  $('signup-paid').classList.toggle('hidden', !(si.mode === 'paid' && loginMode === 'signup'));
+  if (si.mode === 'paid') $('signup-paid').textContent = '💳 ההרשמה בתשלום' + (si.price ? ': ' + si.price : '') + '. אחרי ההרשמה והתשלום החשבון יאושר על ידי המנהל.';
+  $('pending-box').classList.add('hidden');
   $('admin-note').textContent = status.adminLogin ? 'מנהל המערכת: אימייל admin וסיסמת המנהל' : '';
   setTimeout(() => $('email').focus(), 50);
 }
@@ -143,12 +161,16 @@ $('login-form').onsubmit = async e => {
   const body = { email: $('email').value.trim(), password: $('password').value };
   if (loginMode === 'signup') body.name = $('su-name').value.trim();
   try {
-    await api('POST', loginMode === 'signup' ? '/api/signup' : '/api/login', body);
+    const r = await api('POST', loginMode === 'signup' ? '/api/signup' : '/api/login', body);
     $('password').value = '';
+    if (r.pending) { showPending(r.pay); return; }
     show('v-loading');
     if (socket) { socket.disconnect(); socket = null; } // לחבר מחדש עם העוגייה החדשה
     boot();
-  } catch (err) { $('login-err').textContent = err.message; }
+  } catch (err) {
+    if (err.data && err.data.pending) { $('password').value = ''; showPending(err.data.pay); return; }
+    $('login-err').textContent = err.message;
+  }
 };
 $('logout').onclick = async () => { await flushSave(); await api('POST', '/api/logout').catch(() => {}); location.reload(); };
 $('change-pw').onclick = async () => {
@@ -161,7 +183,7 @@ document.querySelectorAll('.nav-link').forEach(b => b.onclick = async () => {
   const go = b.dataset.go;
   if (go === 'v-history') loadHistory();
   if (go === 'v-media') loadMedia();
-  if (go === 'v-users') loadUsers();
+  if (go === 'v-users') { loadUsers(); loadSignupSettings(); }
   if (go === 'v-contacts') loadContacts();
   show(go);
 });
@@ -1162,16 +1184,44 @@ $('ct-form').onsubmit = async e => {
 let usersTimer = null;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עכשיו' : m < 60 ? 'לפני ' + m + ' דק׳' : 'לפני ' + Math.round(m / 60) + ' שע׳'; };
 const device = a => /iphone|android.*mobile/i.test(a) ? '📱' : /ipad|tablet|android/i.test(a) ? '📲' : '💻';
+// ---------- הגדרות הרשמה ----------
+async function loadSignupSettings() {
+  try {
+    const s = await api('GET', '/api/signup-settings');
+    document.querySelectorAll('input[name=su-mode]').forEach(r => { r.checked = r.value === s.mode; });
+    $('su-price').value = s.price || ''; $('su-link').value = s.payLink || ''; $('su-note').value = s.note || '';
+    $('su-env').classList.toggle('hidden', !s.envBlocked);
+    suModeUI();
+  } catch (e) { toast(e.message); }
+}
+function suModeUI() {
+  const m = (document.querySelector('input[name=su-mode]:checked') || {}).value;
+  $('su-paid-fields').classList.toggle('hidden', m !== 'paid');
+  $('su-note-row').classList.toggle('hidden', m !== 'paid');
+}
+document.querySelectorAll('input[name=su-mode]').forEach(r => { r.onchange = suModeUI; });
+$('signup-settings').onsubmit = async e => {
+  e.preventDefault();
+  const mode = (document.querySelector('input[name=su-mode]:checked') || {}).value || 'closed';
+  try {
+    await api('PUT', '/api/signup-settings', { mode, price: $('su-price').value, payLink: $('su-link').value, note: $('su-note').value });
+    status.signup = mode !== 'closed';
+    $('su-saved').textContent = '✓ נשמר';
+    setTimeout(() => { $('su-saved').textContent = ''; }, 2500);
+  } catch (err) { toast(err.message, 5000); }
+};
+
 async function loadUsers() {
   clearTimeout(usersTimer);
   let users = [];
   try { users = await api('GET', '/api/users'); } catch (e) { toast(e.message); return; }
   const online = users.filter(u => u.live.online).length;
   const games = users.reduce((n, u) => n + ((u.live.games || []).length), 0);
-  $('users-summary').textContent = '🟢 ' + online + ' מחוברים עכשיו · 🎮 ' + games + ' משחקים פעילים · ' + users.length + ' משתמשים';
+  const pend = users.filter(u => u.pending).length;
+  $('users-summary').textContent = '🟢 ' + online + ' מחוברים עכשיו · 🎮 ' + games + ' משחקים פעילים · ' + users.length + ' משתמשים' + (pend ? ' · ⏳ ' + pend + ' ממתינים לאישור' : '');
   const t = $('users-table'); t.innerHTML = '';
   t.innerHTML = '<tr><th>מצב</th><th>שם</th><th>אימייל</th><th>משחקים פעילים</th><th>נרשם</th><th></th></tr>';
-  users.sort((a, b) => (b.live.online - a.live.online) || ((b.live.games || []).length - (a.live.games || []).length));
+  users.sort((a, b) => (!!b.pending - !!a.pending) || (b.live.online - a.live.online) || ((b.live.games || []).length - (a.live.games || []).length));
   for (const u of users) {
     const L = u.live, tr = el('tr', L.online ? 'is-online' : '');
     const st = el('td');
@@ -1180,7 +1230,8 @@ async function loadUsers() {
       const d = el('div', 'muted small-txt', L.devices.map(x => device(x.agent)).join(' ') + ' · נכנס ' + ago(L.since));
       d.title = L.devices.map(x => (x.ip || '') + ' · ' + x.agent).join('\n');
       st.appendChild(d);
-    } else st.append(el('span', 'dot-offline', ''), document.createTextNode(u.disabled ? ' ⛔ מושבת' : ' לא מחובר'));
+    } else st.append(el('span', 'dot-offline', ''), document.createTextNode(u.pending ? ' ⏳ ממתין לתשלום' : u.disabled ? ' ⛔ מושבת' : ' לא מחובר'));
+    if (u.pending) tr.classList.add('is-pending');
     const gm = el('td');
     for (const g of L.games || []) gm.appendChild(el('div', 'game-pill', '🎮 ' + g.title + ' · ' + g.code + ' · ' + g.players + ' משתתפים'));
     if (!(L.games || []).length) gm.textContent = '-';
@@ -1204,6 +1255,11 @@ async function loadUsers() {
         try { const r = await api('POST', '/api/users/' + u.id + '/close-games', {}); toast('נסגרו ' + r.games + ' משחקים'); loadUsers(); } catch (e) { toast(e.message); }
       };
       act.appendChild(cg);
+    }
+    if (u.pending) {
+      const ok = el('button', 'small', '✅ אישור (שילם)');
+      ok.onclick = async () => { if (!confirm('לאשר את ' + (u.name || u.email) + '? הוא יוכל להיכנס מיד.')) return; try { await api('PUT', '/api/users/' + u.id, { approve: true }); toast('אושר'); loadUsers(); } catch (e) { toast(e.message); } };
+      act.appendChild(ok);
     }
     if (u.id !== 'admin') {
       const tog = el('button', 'small ' + (u.disabled ? '' : 'secondary'), u.disabled ? 'הפעלה' : 'השבתה');

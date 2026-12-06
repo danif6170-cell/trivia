@@ -12,7 +12,7 @@ const quiet = { log() {}, error() {} };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function start(extra = {}) {
-  const env = { ADMIN_PASSWORD: 'pw', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_HOLD_MS: '600', YEMOT_PHONE: '079-1234567', YEMOT_TTS: 'yes', ...extra };
+  const env = { ADMIN_PASSWORD: 'pw', SIGNUP_DEFAULT: 'open', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_HOLD_MS: '600', YEMOT_PHONE: '079-1234567', YEMOT_TTS: 'yes', ...extra };
   const ctx = await createApp(env, { log: quiet });
   await new Promise(r => ctx.server.listen(0, r));
   ctx.url = 'http://127.0.0.1:' + ctx.server.address().port;

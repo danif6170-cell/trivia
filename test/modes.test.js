@@ -11,7 +11,7 @@ const { rowsToQuestions } = require('../lib/import');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function start(extra = {}, opts = {}) {
-  const env = { ADMIN_PASSWORD: 'pw', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_TTS: 'yes', YEMOT_HOLD_MS: '300', ...extra };
+  const env = { ADMIN_PASSWORD: 'pw', SIGNUP_DEFAULT: 'open', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_TTS: 'yes', YEMOT_HOLD_MS: '300', ...extra };
   const ctx = await createApp(env, { log: { log() {}, error() {} }, ...opts });
   await new Promise(r => ctx.server.listen(0, r));
   ctx.url = 'http://127.0.0.1:' + ctx.server.address().port;

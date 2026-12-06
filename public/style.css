@@ -748,3 +748,13 @@ body.themed .manage-panel, body.themed .manage-panel * { font-family: 'Rubik', s
 .ctl-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .ctl-sum { font-weight: 700; color: #b45309; }
 .ctl-sum.ok { color: #15803d; }
+
+/* ===== הרשמה בתשלום ===== */
+.su-modes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+.su-modes .check { font-weight: 600; }
+#signup-settings h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.pending-box { text-align: center; padding: 6px 4px 12px; }
+.pending-box h2 { margin: 4px 0 8px; font-size: 1.3rem; }
+.pending-price { font-weight: 800; font-size: 1.2rem; color: #7c3aed; }
+.btn-link { display: inline-block; margin-top: 8px; padding: 12px 26px; border-radius: 14px; background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff !important; font-weight: 800; text-decoration: none; }
+tr.is-pending td { background: #fffbeb; }

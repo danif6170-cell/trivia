@@ -55,7 +55,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   app.get('/api/status', wrap(async (req, res) => {
     const user = await auth.userFromCookieHeader(req.headers.cookie).catch(() => null);
     res.json({
-      user, loggedIn: !!user, signup: auth.allowSignup, adminLogin: !!env.ADMIN_PASSWORD,
+      user, loggedIn: !!user, signup: auth.allowSignup, signupInfo: auth.signupInfo(), adminLogin: !!env.ADMIN_PASSWORD,
       teamThemes: Object.fromEntries(Object.entries(TEAM_THEMES).map(([k, v]) => [k, v])), maxTeams: MAX_TEAMS,
       storage: store.mode, warning: store.warning || null,
       ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY),
@@ -117,7 +117,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
     const live = game.admin.live();
     const users = await store.listUsers();
     const list = [{ id: 'admin', name: 'מנהל המערכת', email: 'admin', role: 'admin', createdAt: 0 }, ...users]
-      .map(u => ({ ...u, live: live[u.id] || { online: false, connections: 0 } }));
+      .map(({ passHash, ...u }) => ({ ...u, live: live[u.id] || { online: false, connections: 0 } }));
     res.json(list);
   }));
   // ניתוק משתמש מכל המכשירים (ואופציונלית סגירת המשחקים שלו)
@@ -134,6 +134,11 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
     res.json({ ok: true, connections: game.admin.kick(id), games });
   }));
   api.post('/users/:id/close-games', auth.adminOnly, wrap(async (req, res) => res.json({ ok: true, games: game.admin.closeGames(req.params.id) })));
+  // הגדרות הרשמה (סגורה / חינם / בתשלום)
+  api.get('/signup-settings', auth.adminOnly, (req, res) => res.json(auth.signupSettings()));
+  api.put('/signup-settings', auth.adminOnly, wrap(async (req, res) => {
+    try { res.json(await auth.setSignupSettings(req.body || {})); } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  }));
   api.post('/users', auth.adminOnly, wrap((req, res) => auth.adminCreate(req, res)));
   api.put('/users/:id', auth.adminOnly, wrap(async (req, res) => {
     await auth.adminUpdate(req, res);

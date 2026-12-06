@@ -29,7 +29,7 @@ test('rowsToContacts: with headers in any order, without headers, dedupe, skip j
 });
 
 async function start() {
-  const env = { ADMIN_PASSWORD: 'pw', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_TTS: 'yes', YEMOT_HOLD_MS: '300' };
+  const env = { ADMIN_PASSWORD: 'pw', SIGNUP_DEFAULT: 'open', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), YEMOT_TTS: 'yes', YEMOT_HOLD_MS: '300' };
   const ctx = await createApp(env, { log: { log() {}, error() {} } });
   await new Promise(r => ctx.server.listen(0, r));
   ctx.url = 'http://127.0.0.1:' + ctx.server.address().port;

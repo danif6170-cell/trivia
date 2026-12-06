@@ -11,7 +11,7 @@ const quietLog = { log() {}, error() {} };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function start(extraEnv = {}, opts = {}) {
-  const env = { ADMIN_PASSWORD: 'pw', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), ...extraEnv };
+  const env = { ADMIN_PASSWORD: 'pw', SIGNUP_DEFAULT: 'open', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trivia-')), ...extraEnv };
   const ctx = await createApp(env, { log: quietLog, ...opts });
   await new Promise(r => ctx.server.listen(0, r));
   ctx.url = 'http://127.0.0.1:' + ctx.server.address().port;
@@ -539,5 +539,30 @@ test('admin: see who is connected right now and disconnect a user (optionally cl
     y = users.find(u => u.email === 'yossi@example.com');
     assert.equal(y.live.online, false); assert.equal((y.live.games || []).length, 0);
     assert.equal((await http(ctx, 'POST', '/api/users/admin/kick', {}, admin)).status, 400, 'cannot kick yourself');
+  } finally { await ctx.close(); }
+});
+
+test('signup is closed by default; admin opens it free or paid (pending until approved)', async () => {
+  const ctx = await start({ SIGNUP_DEFAULT: '' });
+  try {
+    const st = (await http(ctx, 'GET', '/api/status')).body;
+    assert.equal(st.signup, false); assert.equal(st.signupInfo.mode, 'closed');
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'a@b.co', password: 'secret1', name: 'x' })).status, 403);
+    const admin = await login(ctx);
+    assert.equal((await http(ctx, 'PUT', '/api/signup-settings', { mode: 'paid', payLink: 'http://x' }, admin)).status, 400, 'https only');
+    assert.equal((await http(ctx, 'PUT', '/api/signup-settings', { mode: 'paid', price: '50 ₪', payLink: 'https://pay.example/x', note: 'אחרי התשלום נאשר' }, admin)).status, 200);
+    const s2 = (await http(ctx, 'GET', '/api/status')).body;
+    assert.equal(s2.signup, true); assert.equal(s2.signupInfo.price, '50 ₪');
+    const su = await http(ctx, 'POST', '/api/signup', { email: 'p@b.co', password: 'secret1', name: 'משלם' });
+    assert.equal(su.body.pending, true); assert.equal(su.body.pay.payLink, 'https://pay.example/x');
+    const li = await http(ctx, 'POST', '/api/login', { email: 'p@b.co', password: 'secret1' });
+    assert.equal(li.status, 403); assert.equal(li.body.pending, true);
+    const users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
+    const u = users.find(x => x.email === 'p@b.co');
+    assert.equal(u.pending, true); assert.equal(u.passHash, undefined, 'hash never sent');
+    await http(ctx, 'PUT', '/api/users/' + u.id, { approve: true }, admin);
+    assert.equal((await http(ctx, 'POST', '/api/login', { email: 'p@b.co', password: 'secret1' })).status, 200);
+    await http(ctx, 'PUT', '/api/signup-settings', { mode: 'closed' }, admin);
+    assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'c@b.co', password: 'secret1', name: 'x' })).status, 403);
   } finally { await ctx.close(); }
 });
