@@ -243,6 +243,7 @@ function renderSettings() {
   $('reveal-when').value = quiz.revealWhen === 'all' ? 'all' : 'time';
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
+  $('rank-by').value = quiz.rankBy === 'score' ? 'score' : 'correct';
   $('music-style').value = quiz.music || 'pop';
   renderRobotSettings();
   renderThemePicker();
@@ -270,7 +271,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -688,6 +689,7 @@ Robot.init({
 });
 $('robot-hold').onclick = () => Robot.toggleHold();
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
+$('rank-by').onchange = e => { quiz.rankBy = e.target.value; markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1379,6 +1381,11 @@ function boardRow(p, i, cls) {
   const right = el('span', 'bscore');
   if (p.move > 0) right.appendChild(el('span', 'move up', '▲' + p.move));
   else if (p.move < 0) right.appendChild(el('span', 'move down', '▼' + -p.move));
+  if (gameSettings.rankBy === 'correct' && p.rights !== undefined) {
+    const st = el('span', 'bstat', '✓ ' + p.rights + ' נכונות' + (p.rights ? ' · ⏱ ' + p.secs + ' שנ׳' : '')); st.dir = 'rtl';
+    st.title = p.rights + ' תשובות נכונות, ' + p.secs + ' שניות בסך הכול';
+    right.appendChild(st);
+  }
   right.appendChild(document.createTextNode(p.score));
   li.append(nm, right);
   return li;

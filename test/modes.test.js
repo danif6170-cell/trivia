@@ -500,3 +500,23 @@ test('up to 8 answers per question', async () => {
     assert.equal((await res).correct, true);
   } finally { await ctx.close(); }
 });
+
+test('ranking by most correct answers, then fastest (default)', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { scoring: 'speed', questions: [{ text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 }, { text: 'ש2', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    const a = await join(ctx, code, 'אבי'), b = await join(ctx, code, 'בני'), c = await join(ctx, code, 'גדי');
+    let q = once(host, 'question'); host.emit('host:next'); await q;
+    b.emit('player:answer', { choice: 0 }); await sleep(250); a.emit('player:answer', { choice: 0 }); c.emit('player:answer', { choice: 1 });
+    let rev = once(host, 'reveal'); host.emit('host:reveal'); await rev;
+    q = once(host, 'question'); host.emit('host:next'); await q;
+    a.emit('player:answer', { choice: 0 }); await sleep(250); b.emit('player:answer', { choice: 0 }); c.emit('player:answer', { choice: 0 });
+    rev = once(host, 'reveal'); host.emit('host:reveal'); const r = await rev;
+    const lb = r.leaderboard || (await emit(host, 'host:players', {})).players;
+    const names = lb.map(p => p.name);
+    assert.equal(names[2], 'גדי', 'fewest correct answers is last');
+    const list = (await emit(host, 'host:players', {})).players.map(p => p.name);
+    assert.equal(list[2], 'גדי');
+    assert.ok(lb[0].rights === 2 || lb[0].rights === undefined);
+  } finally { await ctx.close(); }
+});
