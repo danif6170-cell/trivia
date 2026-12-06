@@ -1,6 +1,6 @@
 // צד המנחה
 const $ = id => document.getElementById(id);
-const SHAPES = ['▲', '◆', '●', '■'];
+const SHAPES = ['▲', '◆', '●', '■', '★', '⬟', '♥', '⬢'];
 const ADMIN_VIEWS = ['v-edit', 'v-history', 'v-report', 'v-media', 'v-contacts', 'v-users'];
 const VIEWS = ['v-login', 'v-loading', ...ADMIN_VIEWS, 'v-lobby', 'v-q', 'v-slide', 'v-rev', 'v-end'];
 let view = 'v-loading';
@@ -394,14 +394,15 @@ function questionCard(q, qi, number) {
     if (q.type === 'poll') {
       const tg = el('label', 'check ctl-toggle');
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = ctl;
-      cb.onchange = () => { if (cb.checked) { q.shown = [0, 0, 0, 0]; q.pollCorrect = -1; } else { delete q.shown; delete q.pollCorrect; } touched(); renderQuestions(); };
+      cb.onchange = () => { if (cb.checked) { q.shown = q.options.map(() => 0); q.pollCorrect = -1; } else { delete q.shown; delete q.pollCorrect; } touched(); renderQuestions(); };
       tg.append(cb, document.createTextNode(' 🎛️ סקר מבוקר - אני קובע מראש את התוצאות'));
       card.appendChild(tg);
       if (ctl) {
         card.appendChild(el('p', 'hint', 'כתוב ליד כל אפשרות כמה אחוזים יוצגו על המסך. אפשר גם לסמן תשובה נכונה (המשתתפים יקבלו עליה ניקוד). ההצבעות האמיתיות נשמרות רק בדוח שלך.'));
       }
     }
-    for (let i = 0; i < 4; i++) {
+    const nOpts = Math.min(8, Math.max(4, q.options.length));
+    for (let i = 0; i < nOpts; i++) {
       const row = el('div', 'opt-edit');
       if (ctl) {
         const r = el('input'); r.type = 'radio'; r.name = group; r.checked = q.pollCorrect === i; r.title = 'התשובה הנכונה (לא חובה)';
@@ -417,6 +418,7 @@ function questionCard(q, qi, number) {
       }
       const inp = el('input'); inp.value = q.options[i] || ''; inp.maxLength = 120;
       inp.placeholder = (q.type === 'poll' ? 'אפשרות ' : 'תשובה ') + (i + 1) + (i >= 2 ? ' (לא חובה)' : '');
+      if (q.options[i] === undefined) q.options[i] = '';
       inp.oninput = () => { q.options[i] = inp.value; touched(); sumUpd(); };
       row.append(el('span', 'dot o' + i), inp);
       if (ctl) {
@@ -427,6 +429,27 @@ function questionCard(q, qi, number) {
       }
       card.appendChild(row);
     }
+    // הוספה / הסרה של תשובות (עד 8)
+    const more = el('div', 'opt-more');
+    if (q.type !== 'tf' && nOpts < 8) {
+      const add = el('button', 'small secondary', '➕ עוד תשובה'); add.type = 'button';
+      add.onclick = () => { q.options = q.options.slice(0, nOpts).concat(['']); touched(); renderQuestions(); };
+      more.appendChild(add);
+    }
+    if (q.type !== 'tf' && nOpts > 4) {
+      const rm = el('button', 'small secondary', '➖ הסרת התשובה האחרונה'); rm.type = 'button';
+      rm.onclick = () => {
+        const last = nOpts - 1;
+        if (q.options[last] && q.options[last].trim() && !confirm('למחוק את "' + q.options[last] + '"?')) return;
+        q.options = q.options.slice(0, last);
+        if (q.correct >= last) q.correct = 0;
+        if (q.pollCorrect >= last) q.pollCorrect = -1;
+        if (Array.isArray(q.shown)) q.shown = q.shown.slice(0, last);
+        touched(); renderQuestions();
+      };
+      more.appendChild(rm);
+    }
+    if (more.childNodes.length) card.appendChild(more);
     if (ctl) {
       const foot = el('div', 'ctl-foot');
       sumEl = el('span', 'ctl-sum');
@@ -831,7 +854,7 @@ $('as-go').onclick = async () => {
     const r = await api('POST', '/api/ai/assist', body);
     const n = r.question;
     q.text = n.text;
-    q.options = [0, 1, 2, 3].map(i => n.options[i] || '');
+    q.options = Array.from({ length: Math.min(8, Math.max(4, n.options.length)) }, (_, i) => n.options[i] || '');
     if (q.type === 'quiz') q.correct = n.correct;
     q.ai = true;
     openItems.add(q);
@@ -1642,6 +1665,7 @@ $('rev-top').onclick = () => toggleTop();
 
 function renderOpts(box, options, correct, counts, total) {
   box.innerHTML = '';
+  box.classList.toggle('many', options.filter(o => o.trim()).length > 4);
   options.forEach((o, i) => {
     if (!o.trim()) return;
     const d = el('div', 'opt o' + i + (correct === undefined || correct === -1 ? '' : i === correct ? ' right' : ' dim'));

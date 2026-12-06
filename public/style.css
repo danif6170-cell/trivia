@@ -758,3 +758,21 @@ body.themed .manage-panel, body.themed .manage-panel * { font-family: 'Rubik', s
 .pending-price { font-weight: 800; font-size: 1.2rem; color: #7c3aed; }
 .btn-link { display: inline-block; margin-top: 8px; padding: 12px 26px; border-radius: 14px; background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff !important; font-weight: 800; text-decoration: none; }
 tr.is-pending td { background: #fffbeb; }
+
+/* ===== תשובות 5-8 ===== */
+:root { --c4: #864cbf; --c5: #db2777; --c6: #92400e; --c7: #475569; }
+.o4 { background: linear-gradient(135deg, #a855f7, #6d28d9); --glow: rgba(168,85,247,.55); }
+.o5 { background: linear-gradient(135deg, #f472b6, #be185d); --glow: rgba(244,114,182,.55); }
+.o6 { background: linear-gradient(135deg, #b45309, #78350f); --glow: rgba(180,83,9,.55); }
+.o7 { background: linear-gradient(135deg, #64748b, #334155); --glow: rgba(100,116,139,.55); }
+body.themed .o4 { background: #8b5cf6; color: #fff; } body.themed .o5 { background: #db2777; color: #fff; }
+body.themed .o6 { background: #92400e; color: #fff; } body.themed .o7 { background: #475569; color: #fff; }
+body.themed .bar.o4 { background: #8b5cf6; } body.themed .bar.o5 { background: #db2777; } body.themed .bar.o6 { background: #92400e; } body.themed .bar.o7 { background: #475569; }
+body.theme-arcade .o4, body.theme-arcade .o5, body.theme-arcade .o6, body.theme-arcade .o7 { box-shadow: 0 0 26px var(--glow); }
+.mp-opt.o4 { background: #8b5cf6 !important; } .mp-opt.o5 { background: #db2777 !important; } .mp-opt.o6 { background: #92400e !important; } .mp-opt.o7 { background: #475569 !important; }
+.opt-more { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+.opt-more button { min-height: 0; padding: 5px 12px; }
+/* הרבה תשובות: משבצות נמוכות יותר */
+.opts.many .opt { min-height: 0; padding-top: 12px; padding-bottom: 12px; }
+
+.phone .opts.many .opt { min-height: 54px; font-size: 1.05rem; }

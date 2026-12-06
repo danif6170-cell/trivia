@@ -477,3 +477,26 @@ test('controlled poll: host sets the shown percentages and an optional correct a
     assert.equal(mine.correct, true); assert.equal(mine.points, 1000); assert.equal(mine.split.rightPct, 20);
   } finally { await ctx.close(); }
 });
+
+test('up to 8 answers per question', async () => {
+  const { cleanQuestion } = require('../lib/validate');
+  const opts = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  let c = cleanQuestion({ type: 'quiz', text: 'ש', options: opts, correct: 7 });
+  assert.equal(c.options.length, 8); assert.equal(c.correct, 7);
+  c = cleanQuestion({ type: 'quiz', text: 'ש', options: ['א', 'ב', '', '', 'ה', '', ''], correct: 4 });
+  assert.equal(c.options.length, 5, 'trailing empties beyond 4 dropped'); assert.equal(c.correct, 4);
+  c = cleanQuestion({ type: 'quiz', text: 'ש', options: ['א', 'ב'] });
+  assert.equal(c.options.length, 4, 'always at least 4 slots');
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { scoring: 'fixed', questions: [{ text: 'ש', options: ['א', 'ב', 'ג', 'ד', 'ה', 'ו'], correct: 5, time: 20 }] });
+    const a = await join(ctx, code, 'אבי');
+    const q = once(host, 'question'); host.emit('host:next'); const qq = await q;
+    assert.equal(qq.options.length, 6);
+    const res = once(a, 'result');
+    const rev = once(host, 'reveal'); a.emit('player:answer', { choice: 5 }); host.emit('host:reveal');
+    const r = await rev;
+    assert.equal(r.counts.length, 6); assert.equal(r.counts[5], 1);
+    assert.equal((await res).correct, true);
+  } finally { await ctx.close(); }
+});

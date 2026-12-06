@@ -1,7 +1,7 @@
 // צד השחקן
 const socket = io();
 const $ = id => document.getElementById(id);
-const SHAPES = ['▲', '◆', '●', '■'];
+const SHAPES = ['▲', '◆', '●', '■', '★', '⬟', '♥', '⬢'];
 
 function getKey() {
   let k = localStorage.getItem('trivia-player-key');
@@ -133,6 +133,7 @@ socket.on('question', q => {
   $('q-text').textContent = q.text;
   const box = $('q-opts');
   box.innerHTML = '';
+  box.classList.toggle('many', q.options.filter(o => o.trim()).length > 4);
   $('q-num-box').classList.toggle('hidden', q.type !== 'number');
   if (q.type === 'number') {
     const inp = $('q-num-in'); inp.value = ''; inp.disabled = false; $('q-num-send').disabled = false;
