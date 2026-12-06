@@ -228,7 +228,7 @@ socket.on('result', r => {
   const lines = [];
   if (r.type === 'number') { if (r.yours !== undefined) lines.push('ניחשת: ' + r.yours); lines.push('התשובה: ' + r.correctText); }
   else if (!r.correct) lines.push('התשובה הנכונה: ' + r.correctText);
-  if (r.place) lines.push(r.place === 1 ? '⚡ ענית נכון ראשון!' : '⚡ ענית נכון במקום ' + r.place);
+  if (r.place) lines.push(r.place === 1 ? '⚡ ענית ראשון!' : '⚡ ענית במקום ' + r.place);
   if (r.bonus && r.showScore) lines.push('🔥 בונוס רצף: +' + r.bonus);
   else if (r.streak >= 2) lines.push('🔥 ' + r.streak + ' ברצף!');
   if (r.showScore) lines.push('הניקוד שלך: ' + r.score);

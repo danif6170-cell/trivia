@@ -521,7 +521,7 @@ test('ranking by most correct answers, then fastest (default)', async () => {
   } finally { await ctx.close(); }
 });
 
-test('no points mode: reveal lists who answered correctly first; phone gets its place, no points', async () => {
+test('no points mode: reveal lists who answered first; phone gets its place, no points', async () => {
   const ctx = await start();
   try {
     const { host, code } = await game(ctx, { questions: [{ text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 }] });
@@ -530,9 +530,9 @@ test('no points mode: reveal lists who answered correctly first; phone gets its 
     b.emit('player:answer', { choice: 0 }); await sleep(150); c.emit('player:answer', { choice: 1 }); await sleep(150); a.emit('player:answer', { choice: 0 });
     const ra = once(a, 'result');
     const rev = once(host, 'reveal'); host.emit('host:reveal'); const r = await rev;
-    assert.deepEqual(r.firsts.map(f => f.name), ['בני', 'אבי']);
+    assert.deepEqual(r.firsts.map(f => f.name), ['בני', 'גדי', 'אבי'], 'everyone who answered, by time, right or wrong');
     assert.ok(r.firsts[0].seconds <= r.firsts[1].seconds);
     const mine = await ra;
-    assert.equal(mine.showScore, false); assert.equal(mine.place, 2);
+    assert.equal(mine.showScore, false); assert.equal(mine.place, 3);
   } finally { await ctx.close(); }
 });

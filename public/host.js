@@ -1844,10 +1844,10 @@ function onReveal(r) {
     $('rev-board-title').textContent = '🏅 טבלת המובילים';
     r.leaderboard.forEach((p, i) => board.appendChild(boardRow(p, i)));
   } else {
-    // בלי נקודות: רק מי ענה נכון ראשון בשאלה הזו
-    $('rev-board-title').textContent = '⚡ מי ענה נכון ראשון';
+    // בלי נקודות: רק מי ענה ראשון בשאלה הזו
+    $('rev-board-title').textContent = '⚡ מי ענה ראשון';
     const f = r.firsts || [];
-    if (!f.length) board.appendChild(el('li', 'empty-first', 'אף אחד לא ענה נכון הפעם'));
+    if (!f.length) board.appendChild(el('li', 'empty-first', 'אף אחד לא ענה הפעם'));
     f.forEach((p, i) => {
       const li = el('li', i < 3 ? 'top3' : '');
       const nm = el('span', 'bname', (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + (p.emoji ? p.emoji + ' ' : '') + p.name);
