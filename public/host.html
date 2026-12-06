@@ -219,6 +219,7 @@
           <select id="top-count"><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option selected>10</option></select> מובילים</label>
         <label class="shrink top-every" title="איך מסדרים את רשימת המשתתפים והמובילים">📋 דירוג לפי
           <select id="rank-by"><option value="correct">הכי הרבה תשובות נכונות, ואז הכי מהר</option><option value="score">ניקוד</option></select></label>
+        <label class="check shrink" title="כבוי: לא מוצגות נקודות בכלל - רק מי ענה נכון ראשון ומי מוביל"><input type="checkbox" id="show-score"> 💯 להציג נקודות</label>
         <label class="shrink top-every" title="אחרי חשיפת התשובה מוצג מסך המובילים">ולהקפיץ אוטומטית כל
           <select id="top-every"><option value="0">כבוי</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="7">7</option><option value="10">10</option></select> שאלות</label>
         <label class="check shrink" title="+100 על התשובה השנייה ברצף, +200 על השלישית... עד +500"><input type="checkbox" id="streak"> 🔥 בונוס רצף תשובות נכונות</label>
@@ -447,6 +448,7 @@
   <div class="opts" id="q-opts"></div>
   <div id="q-numhint" class="num-hint hidden">🔢 כתבו מספר בטלפון</div>
   <div class="who-answered" id="q-who" aria-live="polite"></div>
+  <div class="fly-layer" id="fly-layer" aria-hidden="true"></div>
   <div id="q-note" class="host-note hidden"></div>
   <div class="center row" style="margin-top:20px;max-width:600px;margin-inline:auto">
     <button id="q-skip" class="secondary">הצגת התשובה עכשיו</button>
@@ -484,7 +486,7 @@
     <div class="team-bars" id="rev-teams"></div>
   </div>
   <div id="rev-board-box">
-    <h2 class="center" style="margin-top:30px">🏅 טבלת המובילים</h2>
+    <h2 class="center" style="margin-top:30px" id="rev-board-title">🏅 טבלת המובילים</h2>
     <ol class="board" id="rev-board"></ol>
   </div>
   <div id="auto-box" class="auto-box hidden">

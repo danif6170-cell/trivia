@@ -798,3 +798,24 @@ body.theme-arcade .o4, body.theme-arcade .o5, body.theme-arcade .o6, body.theme-
 @media (prefers-reduced-motion: reduce) { #rev-opts .opt.right, body.themed #rev-opts .opt.right { animation: none; transform: scale(1.1); box-shadow: 0 0 0 8px #fff; } }
 /* בטלפון: גם התשובה הנכונה מודגשת */
 .phone .opt.right { animation: rightGrow .6s cubic-bezier(.2,1.6,.4,1) both, rightFlash .9s .6s ease-in-out infinite; position: relative; z-index: 2; }
+
+/* ===== שמות שעפים באוויר כשמישהו עונה ===== */
+.fly-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.fly-name {
+  position: absolute; bottom: -80px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 20px 10px 14px; border-radius: 999px; color: #fff; font-weight: 800; font-size: clamp(1.1rem, 2.2vw, 1.8rem);
+  white-space: nowrap; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 3px rgba(255,255,255,.35);
+  text-shadow: 0 2px 6px rgba(0,0,0,.25); font-family: 'Rubik', sans-serif;
+  animation: flyUp 4.2s cubic-bezier(.25,.6,.35,1) forwards;
+}
+.fly-n { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 999px; background: #fff; color: #1f1a3d; font-size: .8em; }
+@keyframes flyUp {
+  0% { transform: translate(0, 0) scale(.4) rotate(0); opacity: 0; }
+  12% { transform: translate(0, -14vh) scale(1.15) rotate(var(--tilt)); opacity: 1; }
+  45% { transform: translate(var(--sway), -50vh) scale(1) rotate(calc(var(--tilt) * -1)); opacity: 1; }
+  80% { transform: translate(calc(var(--sway) * -1), -85vh) scale(.95) rotate(var(--tilt)); opacity: .9; }
+  100% { transform: translate(0, -110vh) scale(.85); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .fly-name { animation: flyFade 2.5s forwards; bottom: 30%; } @keyframes flyFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
+#rev-board li { animation: optIn .45s both; }
+#rev-board .empty-first { justify-content: center; opacity: .8; }

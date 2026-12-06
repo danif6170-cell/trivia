@@ -244,6 +244,7 @@ function renderSettings() {
   $('top-every').value = String(quiz.topEvery || 0);
   $('top-count').value = String(quiz.topCount || 10);
   $('rank-by').value = quiz.rankBy === 'score' ? 'score' : 'correct';
+  $('show-score').checked = quiz.showScore === true;
   $('music-style').value = quiz.music || 'pop';
   renderRobotSettings();
   renderThemePicker();
@@ -271,7 +272,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', showScore: quiz.showScore === true, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -690,6 +691,7 @@ Robot.init({
 $('robot-hold').onclick = () => Robot.toggleHold();
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
 $('rank-by').onchange = e => { quiz.rankBy = e.target.value; markDirty(); };
+$('show-score').onchange = e => { quiz.showScore = e.target.checked; markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1386,7 +1388,7 @@ function boardRow(p, i, cls) {
     st.title = p.rights + ' תשובות נכונות, ' + p.secs + ' שניות בסך הכול';
     right.appendChild(st);
   }
-  right.appendChild(document.createTextNode(p.score));
+  if (gameSettings.showScore) right.appendChild(document.createTextNode(p.score));
   li.append(nm, right);
   return li;
 }
@@ -1448,6 +1450,7 @@ function connectSocket() {
       const c = el('span', 'who-chip', (a.who.emoji || (a.who.phone ? '📞' : '✓')) + ' ' + a.who.name);
       box.appendChild(c);
       while (box.children.length > 30) box.firstChild.remove();
+      flyName(a.who, a.answered);
       sfx.pop && sfx.pop();
     }
     Robot.onAnswered(a);
@@ -1648,6 +1651,24 @@ $('mp-add').onsubmit = async e => {
   if (r.ok) { $('mp-name').value = ''; toast('נוסף: ' + name); }
 };
 
+// שם של מי שענה עף באוויר על המסך
+const FLY_COLORS = ['#f43f5e', '#3b82f6', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#06b6d4', '#84cc16'];
+let flyLane = 0;
+function flyName(who, order) {
+  const layer = $('fly-layer'); if (!layer) return;
+  while (layer.children.length > 14) layer.firstChild.remove();
+  const b = el('div', 'fly-name');
+  if (order) b.appendChild(el('span', 'fly-n', order));
+  b.appendChild(document.createTextNode((who.emoji ? who.emoji + ' ' : '') + who.name));
+  flyLane = (flyLane + 3) % 8; // מפזר את השמות לרוחב המסך
+  b.style.left = (6 + flyLane * 11 + Math.random() * 4) + '%';
+  b.style.background = FLY_COLORS[(order || 0) % FLY_COLORS.length];
+  b.style.setProperty('--sway', (Math.random() < .5 ? -1 : 1) * (20 + Math.random() * 40) + 'px');
+  b.style.setProperty('--tilt', (Math.random() * 16 - 8) + 'deg');
+  layer.appendChild(b);
+  setTimeout(() => b.remove(), 4300);
+}
+
 function endAnytime() {
   if (!game || !socket) return;
   if (view === 'v-lobby') {
@@ -1710,6 +1731,7 @@ let autoTopTimer = null;
 function onQuestion(q) {
   setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   $('q-who').innerHTML = '';
+  $('fly-layer').innerHTML = '';
   setTimeout(() => Robot.onQuestion(q), 50);
   clearTimeout(autoTopTimer); toggleTop(false);
   clearInterval(autoInt);
@@ -1818,7 +1840,23 @@ function onReveal(r) {
   if (!isNum) renderOpts($('rev-opts'), q.options, poll ? -1 : r.correct, shown || (poll ? r.counts : null), shown ? 100 : r.total);
   $('rev-board-box').classList.toggle('hidden', poll);
   const board = $('rev-board'); board.innerHTML = '';
-  r.leaderboard.forEach((p, i) => board.appendChild(boardRow(p, i)));
+  if (gameSettings.showScore) {
+    $('rev-board-title').textContent = '🏅 טבלת המובילים';
+    r.leaderboard.forEach((p, i) => board.appendChild(boardRow(p, i)));
+  } else {
+    // בלי נקודות: רק מי ענה נכון ראשון בשאלה הזו
+    $('rev-board-title').textContent = '⚡ מי ענה נכון ראשון';
+    const f = r.firsts || [];
+    if (!f.length) board.appendChild(el('li', 'empty-first', 'אף אחד לא ענה נכון הפעם'));
+    f.forEach((p, i) => {
+      const li = el('li', i < 3 ? 'top3' : '');
+      const nm = el('span', 'bname', (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + (p.emoji ? p.emoji + ' ' : '') + p.name);
+      if (p.team !== undefined && gameSettings.teamNames) nm.appendChild(tcol(el('span', 'tdot', gameSettings.teamNames[p.team] || ''), p.team));
+      const t = el('span', 'bscore', '⏱ ' + p.seconds + ' שנ׳'); t.dir = 'rtl';
+      li.style.animationDelay = (i * 0.12) + 's';
+      li.append(nm, t); board.appendChild(li);
+    });
+  }
   $('rev-next').textContent = r.isLast ? '🏆 לתוצאות הסופיות' : 'הבא ⬅️';
   $('rev-end').classList.toggle('hidden', r.isLast);
   onAuto(r.auto, r.isLast);
@@ -1876,7 +1914,7 @@ function onEnded(r) {
   [[1, 'p2', '🥈'], [0, 'p1', '🥇'], [2, 'p3', '🥉']].forEach(([idx, cls, medal]) => {
     if (!top[idx]) return;
     const d = el('div', cls);
-    d.append(el('span', 'medal', medal), el('span', 'pname', (top[idx].emoji ? top[idx].emoji + ' ' : '') + top[idx].name), el('span', '', top[idx].score));
+    d.append(el('span', 'medal', medal), el('span', 'pname', (top[idx].emoji ? top[idx].emoji + ' ' : '') + top[idx].name), el('span', '', gameSettings.showScore ? top[idx].score : '✓ ' + (top[idx].rights || 0) + ' נכונות'));
     pod.appendChild(d);
   });
   const board = $('end-board'); board.innerHTML = '';

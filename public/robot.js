@@ -268,7 +268,7 @@ const Robot = (() => {
           question: q.text, correctAnswer: ans, questionNumber: q.number, totalQuestions: q.count, isLast: !!r.isLast,
           ...(sp.fixed ? {} : { right: sp.right, wrong: sp.wrong, noAnswer: sp.none }), rightPercent: sp.rightPct,
           fastest: r.fastest ? r.fastest.name + ' (' + r.fastest.seconds + ' שניות)' : null,
-          leader: lead ? lead.name + ' עם ' + lead.score + ' נקודות' : null, leaderJustMovedUp: !!(lead && lead.move > 0),
+          leader: lead ? lead.name + (S().showScore ? ' עם ' + lead.score + ' נקודות' : ' עם ' + (lead.rights || 0) + ' תשובות נכונות') : null, leaderJustMovedUp: !!(lead && lead.move > 0),
           eliminatedNow: r.outNow || 0,
         };
         const parts = [];
@@ -320,7 +320,7 @@ const Robot = (() => {
       if (!active) return;
       state = 'end'; clear(); hush();
       const lb = r.leaderboard || [];
-      const facts = { first: lb[0] && { name: lb[0].name, score: lb[0].score }, second: lb[1] && lb[1].name, third: lb[2] && lb[2].name, winningTeam: r.teams && r.teams[0] && r.teams[0].name, players: lb.length };
+      const facts = { first: lb[0] && (S().showScore ? { name: lb[0].name, score: lb[0].score } : { name: lb[0].name, correctAnswers: lb[0].rights || 0 }), second: lb[1] && lb[1].name, third: lb[2] && lb[2].name, winningTeam: r.teams && r.teams[0] && r.teams[0].name, players: lb.length };
       const linePromise = aiLine('game_over_thanks', facts, { text: 'תודה לכולם, היה כיף גדול!', mood: 'celebrate' });
       await new Promise(res => later(res, 900));
       if (r.teams && r.teams[0]) await say('הקבוצה המנצחת: ' + r.teams[0].name + '!', { mood: 'celebrate' });

@@ -214,10 +214,10 @@ socket.on('result', r => {
     $('res-title').textContent = 'לא הספקת לענות';
   } else if (r.type === 'number') {
     $('res-icon').textContent = r.correct ? '🎯' : r.points > 0 ? '👍' : '❌';
-    $('res-title').textContent = r.correct ? 'בול! +' + r.points : r.points > 0 ? 'קרוב! +' + r.points : 'רחוק מדי';
+    $('res-title').textContent = r.correct ? 'בול!' + (r.showScore ? ' +' + r.points : '') : r.points > 0 ? 'קרוב!' + (r.showScore ? ' +' + r.points : '') : 'רחוק מדי';
   } else if (r.correct) {
     $('res-icon').textContent = '🎉';
-    $('res-title').textContent = 'נכון! +' + r.points;
+    $('res-title').textContent = 'נכון!' + (r.showScore ? ' +' + r.points : '');
   } else {
     $('res-icon').textContent = '❌';
     $('res-title').textContent = 'לא נכון';
@@ -228,9 +228,10 @@ socket.on('result', r => {
   const lines = [];
   if (r.type === 'number') { if (r.yours !== undefined) lines.push('ניחשת: ' + r.yours); lines.push('התשובה: ' + r.correctText); }
   else if (!r.correct) lines.push('התשובה הנכונה: ' + r.correctText);
-  if (r.bonus) lines.push('🔥 בונוס רצף: +' + r.bonus);
+  if (r.place) lines.push(r.place === 1 ? '⚡ ענית נכון ראשון!' : '⚡ ענית נכון במקום ' + r.place);
+  if (r.bonus && r.showScore) lines.push('🔥 בונוס רצף: +' + r.bonus);
   else if (r.streak >= 2) lines.push('🔥 ' + r.streak + ' ברצף!');
-  lines.push('הניקוד שלך: ' + r.score);
+  if (r.showScore) lines.push('הניקוד שלך: ' + r.score);
   lines.push('מקום ' + r.rank + ' מתוך ' + r.total);
   if (r.team) lines.push('👥 קבוצת ' + r.team.name + ': מקום ' + r.team.rank + ' מתוך ' + r.team.of);
   lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; d.style.marginTop = '6px'; $('res-sub').appendChild(d); });
@@ -251,7 +252,7 @@ socket.on('ended', r => {
   show('v-res');
   $('res-icon').textContent = r.rank === 1 ? '🏆' : r.rank <= 3 ? '🥇' : '🏁';
   $('res-title').textContent = 'המשחק הסתיים!';
-  $('res-sub').textContent = 'סיימת במקום ' + r.rank + ' מתוך ' + r.total + ' עם ' + r.score + ' נקודות';
+  $('res-sub').textContent = 'סיימת במקום ' + r.rank + ' מתוך ' + r.total + (r.showScore ? ' עם ' + r.score + ' נקודות' : '');
   $('res-extra').textContent = r.team ? (r.team.rank === 1 ? '👑 קבוצת ' + r.team.name + ' ניצחה!' : 'קבוצת ' + r.team.name + ' במקום ' + r.team.rank) : '';
   setMood(r.rank <= 3 ? 'res-good' : '');
   if (r.rank === 1) buzz([200, 100, 400]);

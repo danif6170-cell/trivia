@@ -169,7 +169,7 @@ test('teams: names before joining, choose or auto-balance, team score is the ave
 test('pause screen between questions, prize draw, host notes, rank arrows', async () => {
   const ctx = await start();
   try {
-    const { host, code } = await game(ctx, { autoAdvance: 3, scoring: 'fixed', questions: [
+    const { host, code } = await game(ctx, { autoAdvance: 3, scoring: 'fixed', showScore: true, rankBy: 'score', questions: [
       { text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20, note: 'לספר על ההיסטוריה' },
       { text: 'ש2', options: ['א', 'ב'], correct: 1, time: 20, double: true },
       { text: 'ש3', options: ['א', 'ב'], correct: 0, time: 20 },
@@ -518,5 +518,21 @@ test('ranking by most correct answers, then fastest (default)', async () => {
     const list = (await emit(host, 'host:players', {})).players.map(p => p.name);
     assert.equal(list[2], 'גדי');
     assert.ok(lb[0].rights === 2 || lb[0].rights === undefined);
+  } finally { await ctx.close(); }
+});
+
+test('no points mode: reveal lists who answered correctly first; phone gets its place, no points', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { questions: [{ text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    const a = await join(ctx, code, 'אבי'), b = await join(ctx, code, 'בני'), c = await join(ctx, code, 'גדי');
+    const q = once(host, 'question'); host.emit('host:next'); await q;
+    b.emit('player:answer', { choice: 0 }); await sleep(150); c.emit('player:answer', { choice: 1 }); await sleep(150); a.emit('player:answer', { choice: 0 });
+    const ra = once(a, 'result');
+    const rev = once(host, 'reveal'); host.emit('host:reveal'); const r = await rev;
+    assert.deepEqual(r.firsts.map(f => f.name), ['בני', 'אבי']);
+    assert.ok(r.firsts[0].seconds <= r.firsts[1].seconds);
+    const mine = await ra;
+    assert.equal(mine.showScore, false); assert.equal(mine.place, 2);
   } finally { await ctx.close(); }
 });
