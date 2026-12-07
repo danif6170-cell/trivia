@@ -45,7 +45,7 @@ function call(ctx, phoneNumber, extra = {}) {
   return c;
 }
 async function hostGame(ctx, questions, autoAdvance = 0, more = {}) {
-  const quiz = await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ctx.cookie }, body: JSON.stringify({ title: 'ט', autoAdvance, questions, revealWhen: 'all', showScore: true, ...more }) }).then(r => r.json());
+  const quiz = await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: ctx.cookie }, body: JSON.stringify({ title: 'ט', autoAdvance, questions, revealWhen: 'all', optStagger: 0, showScore: true, ...more }) }).then(r => r.json());
   const host = ioc(ctx.url, { forceNew: true, transports: ['websocket'], extraHeaders: { cookie: ctx.cookie } });
   ctx.sockets.push(host);
   await new Promise(r => host.on('connect', r));

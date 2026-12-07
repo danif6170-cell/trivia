@@ -36,7 +36,7 @@ const emit = (s, ev, data) => new Promise(r => s.emit(ev, data, r));
 const once = (s, ev, ms = 5000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout ' + ev)), ms); s.once(ev, d => { clearTimeout(t); res(d); }); });
 
 async function game(ctx, quiz) {
-  const q = (await ctx.http('POST', '/api/quizzes', { title: 'פיצ׳רים', revealWhen: 'all', ...quiz })).body;
+  const q = (await ctx.http('POST', '/api/quizzes', { title: 'פיצ׳רים', revealWhen: 'all', optStagger: 0, ...quiz })).body;
   const host = await connect(ctx, ctx.cookie);
   const r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
   assert.ok(r.code, JSON.stringify(r));

@@ -33,7 +33,7 @@ function connect(ctx, cookie) {
 const emit = (s, ev, data) => new Promise(r => s.emit(ev, data, r));
 const once = (s, ev, ms = 6000) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout ' + ev)), ms); s.once(ev, d => { clearTimeout(t); res(d); }); });
 async function game(ctx, quiz) {
-  const q = (await ctx.http('POST', '/api/quizzes', { title: 'מצבים', revealWhen: 'all', ...quiz })).body;
+  const q = (await ctx.http('POST', '/api/quizzes', { title: 'מצבים', revealWhen: 'all', optStagger: 0, ...quiz })).body;
   const host = await connect(ctx, ctx.cookie);
   const r = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
   assert.ok(r.code, JSON.stringify(r));
@@ -309,7 +309,7 @@ test('team analytics in the game report + choosing a team by phone', async () =>
 test('reveal timing: by default the answer is revealed only when time runs out, even if everyone answered', async () => {
   const ctx = await start();
   try {
-    const q = (await ctx.http('POST', '/api/quizzes', { title: 'זמן', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 3 }] })).body;
+    const q = (await ctx.http('POST', '/api/quizzes', { title: 'זמן', optStagger: 0, questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0, time: 3 }] })).body;
     assert.equal(q.revealWhen, 'time');
     const host = await connect(ctx, ctx.cookie);
     const { code } = await emit(host, 'host:create', { quizId: q.id, hostKey: 'h' });
@@ -534,5 +534,25 @@ test('no points mode: reveal lists who answered first; phone gets its place, no 
     assert.ok(r.firsts[0].seconds <= r.firsts[1].seconds);
     const mine = await ra;
     assert.equal(mine.showScore, false); assert.equal(mine.place, 3);
+  } finally { await ctx.close(); }
+});
+
+test('answers appear one by one; answering only after all are shown, then the full time', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { optStagger: 0.5, scoring: 'fixed', questions: [{ text: 'ש', options: ['א', 'ב', 'ג'], correct: 0, time: 20 }] });
+    const a = await join(ctx, code, 'אבי');
+    const pq = once(a, 'question'); const hq = once(host, 'question'); host.emit('host:next');
+    const q = await pq; const h = await hq;
+    assert.equal(q.staggerMs, 500); assert.ok(q.openInMs > 1300 && q.openInMs <= 1500, 'three answers x 0.5s');
+    assert.ok(q.remainingMs > 21000, 'answering time starts after all answers are shown');
+    assert.ok(h.openInMs > 1300);
+    a.emit('player:answer', { choice: 0 }); await sleep(200);
+    assert.equal((await emit(host, 'host:players', {})).players[0].answered, false, 'too early - ignored');
+    await sleep(1400);
+    const ans = once(a, 'answered'); a.emit('player:answer', { choice: 0 }); await ans;
+    const rev = once(host, 'reveal'); host.emit('host:reveal'); const r = await rev;
+    assert.equal(r.counts[0], 1);
+    assert.ok(r.firsts[0].seconds < 1, 'time is counted from when answering opened');
   } finally { await ctx.close(); }
 });

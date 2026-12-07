@@ -127,6 +127,7 @@ socket.on('connect', () => {
   if (saved) join(saved.code, saved.name);
 });
 
+let openTimer = null;
 socket.on('question', q => {
   show('v-q');
   $('q-num').textContent = (q.type === 'poll' || q.asPoll ? '📊 סקר ' : 'שאלה ') + q.number + ' מתוך ' + q.count + (q.double ? ' · ⭐ ניקוד כפול' : '');
@@ -139,9 +140,17 @@ socket.on('question', q => {
     const inp = $('q-num-in'); inp.value = ''; inp.disabled = false; $('q-num-send').disabled = false;
     setTimeout(() => inp.focus(), 50);
   }
+  // התשובות מופיעות אחת אחרי השנייה, ואפשר ללחוץ רק כשכולן הוצגו
+  const st = q.staggerMs || 0, openIn = q.openInMs || 0;
+  const passed = Math.max(0, st * q.options.filter(o => o.trim()).length - openIn);
+  box.classList.toggle('stagger', st > 0 && openIn > 0);
+  $('q-wait').classList.toggle('hidden', !(openIn > 0 && q.type !== 'number'));
+  let k = 0;
   q.options.forEach((o, i) => {
     if (!o.trim()) return;
     const b = document.createElement('button');
+    b.style.animationDelay = Math.max(0, k++ * st - passed) + 'ms';
+    if (openIn > 0) b.disabled = true;
     b.className = 'opt o' + i;
     b.innerHTML = '<span class="shape">' + SHAPES[i] + '</span><span></span>';
     b.lastChild.textContent = o;
@@ -153,10 +162,12 @@ socket.on('question', q => {
     };
     box.appendChild(b);
   });
+  clearTimeout(openTimer);
+  if (openIn > 0) openTimer = setTimeout(() => { box.querySelectorAll('button').forEach(x => { x.disabled = false; }); box.classList.add('open'); $('q-wait').classList.add('hidden'); buzz(25); }, openIn);
   const end = Date.now() + q.remainingMs;
   clearInterval(timerInt);
   const tick = () => {
-    $('q-time').textContent = '⏱ ' + Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    $('q-time').textContent = '⏱ ' + Math.min(q.time || 999, Math.max(0, Math.ceil((end - Date.now()) / 1000)));
     document.body.style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
   };
   tick();

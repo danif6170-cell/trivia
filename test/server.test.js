@@ -46,7 +46,7 @@ const once = (s, ev, ms = 5000) => new Promise((res, rej) => {
 const Q = (text, correct = 1, time = 5) => ({ text, options: ['א', 'ב', 'ג', 'ד'], correct, time });
 
 async function newGame(ctx, cookie, questions) {
-  const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'מבחן', questions, revealWhen: 'all' }, cookie)).body;
+  const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'מבחן', questions, revealWhen: 'all', optStagger: 0 }, cookie)).body;
   const host = await connect(ctx, cookie);
   const res = await emit(host, 'host:create', { quizId: quiz.id, hostKey: 'hk-' + Math.random() });
   assert.ok(res.code, JSON.stringify(res));
@@ -448,7 +448,7 @@ test('auto-advance: moves to next question and to results by itself; pause and r
   const ctx = await start();
   try {
     const c = await login(ctx);
-    const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'auto', revealWhen: 'all', autoAdvance: 3, questions: [Q('1', 1, 5), Q('2', 1, 5), Q('3', 1, 5)] }, c)).body;
+    const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'auto', revealWhen: 'all', optStagger: 0, autoAdvance: 3, questions: [Q('1', 1, 5), Q('2', 1, 5), Q('3', 1, 5)] }, c)).body;
     assert.equal(quiz.autoAdvance, 3);
     const host = await connect(ctx, c);
     const { code } = await emit(host, 'host:create', { quizId: quiz.id, hostKey: 'h' });
@@ -498,7 +498,7 @@ test('auto-advance: manual "next" during countdown does not cause a double skip;
     let q = once(host, 'question'); host.emit('host:next'); await q;
     const r = once(host, 'reveal'); host.emit('host:reveal');
     assert.equal((await r).auto, null, 'auto-advance off by default');
-    const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'a', revealWhen: 'all', autoAdvance: 3, questions: [Q('1'), Q('2'), Q('3')] }, c)).body;
+    const quiz = (await http(ctx, 'POST', '/api/quizzes', { title: 'a', revealWhen: 'all', optStagger: 0, autoAdvance: 3, questions: [Q('1'), Q('2'), Q('3')] }, c)).body;
     const h2 = await connect(ctx, c);
     await emit(h2, 'host:create', { quizId: quiz.id, hostKey: 'x' });
     q = once(h2, 'question'); h2.emit('host:next'); await q;

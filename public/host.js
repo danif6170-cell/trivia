@@ -245,6 +245,7 @@ function renderSettings() {
   $('top-count').value = String(quiz.topCount || 10);
   $('rank-by').value = quiz.rankBy === 'score' ? 'score' : 'correct';
   $('show-score').checked = quiz.showScore === true;
+  $('opt-stagger').value = String(quiz.optStagger === undefined ? 1 : quiz.optStagger);
   $('music-style').value = quiz.music || 'pop';
   renderRobotSettings();
   renderThemePicker();
@@ -272,7 +273,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', showScore: quiz.showScore === true, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', showScore: quiz.showScore === true, optStagger: quiz.optStagger === undefined ? 1 : Number(quiz.optStagger), theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -703,6 +704,7 @@ $('robot-hold').onclick = () => Robot.toggleHold();
 $('top-count').onchange = e => { quiz.topCount = Number(e.target.value); markDirty(); };
 $('rank-by').onchange = e => { quiz.rankBy = e.target.value; markDirty(); };
 $('show-score').onchange = e => { quiz.showScore = e.target.checked; markDirty(); };
+$('opt-stagger').onchange = e => { quiz.optStagger = Number(e.target.value); markDirty(); };
 $('teams').onchange = e => { quiz.teams = Number(e.target.value); renderTeamTheme(); markDirty(); };
 // ---------- עורך קבוצות: צבע ושם לכל קבוצה ----------
 const TEAM_COLORS = [['#e21b3c', 'האדומים'], ['#1368ce', 'הכחולים'], ['#d89e00', 'הצהובים'], ['#26890c', 'הירוקים'], ['#864cbf', 'הסגולים'], ['#f97316', 'הכתומים'],
@@ -1787,6 +1789,15 @@ function renderMedia(box, image, video, autoplay) {
 }
 
 let autoTopTimer = null;
+// התשובות נכנסות אחת אחרי השנייה (לפי ההגדרה). חוזרים לשאלה באמצע? מה שכבר הוצג מופיע מיד
+function staggerOpts(box, q) {
+  const st = q.staggerMs || 0, tiles = [...box.children];
+  const passed = Math.max(0, st * tiles.length - (q.openInMs || 0));
+  box.classList.toggle('stagger', st > 0 && q.openInMs > 0);
+  tiles.forEach((t, i) => { t.style.animationDelay = Math.max(0, i * st - passed) + 'ms'; });
+  if (st > 0 && q.openInMs > 0) tiles.forEach((t, i) => setTimeout(() => { if (view === 'v-q' && sfx.pop) sfx.pop(); }, Math.max(0, i * st - passed)));
+}
+
 function onQuestion(q) {
   setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   $('q-who').innerHTML = '';
@@ -1814,12 +1825,13 @@ function onQuestion(q) {
   $('q-total').textContent = q.playerCount;
   renderMedia($('q-media'), q.image, q.video, true);
   renderOpts($('q-opts'), q.options);
+  staggerOpts($('q-opts'), q);
   $('q-skip').textContent = q.type === 'poll' ? 'הצגת התוצאות עכשיו' : 'הצגת התשובה עכשיו';
   $('q-skip').classList.remove('pulse-btn');
   const end = Date.now() + q.remainingMs;
   clearInterval(timerInt);
   const tick = () => {
-    const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    const s = Math.min(q.time || 999, Math.max(0, Math.ceil((end - Date.now()) / 1000)));
     $('q-timer').textContent = s;
     $('q-timer').style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
     $('q-timer').classList.toggle('low', s <= 5);
