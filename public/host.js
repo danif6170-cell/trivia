@@ -1209,7 +1209,13 @@ $('ct-form').onsubmit = async e => {
 // ---------- ניהול משתמשים (מנהל) ----------
 // ---------- משתמשים: מי מחובר עכשיו, ניתוק, משחקים פעילים ----------
 let usersTimer = null;
-const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עכשיו' : m < 60 ? 'לפני ' + m + ' דק׳' : 'לפני ' + Math.round(m / 60) + ' שע׳'; };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'עכשיו' : m < 60 ? 'לפני ' + m + ' דק׳' : m < 1440 ? 'לפני ' + Math.round(m / 60) + ' שע׳' : 'לפני ' + Math.round(m / 1440) + ' ימים'; };
+const deviceName = a => {
+  a = a || '';
+  const os = /iphone/i.test(a) ? 'אייפון' : /ipad/i.test(a) ? 'אייפד' : /android/i.test(a) ? 'אנדרואיד' : /windows/i.test(a) ? 'Windows' : /mac os/i.test(a) ? 'Mac' : /linux/i.test(a) ? 'Linux' : '';
+  const br = /edg\//i.test(a) ? 'Edge' : /opr\//i.test(a) ? 'Opera' : /samsungbrowser/i.test(a) ? 'Samsung' : /chrome|crios/i.test(a) ? 'Chrome' : /firefox|fxios/i.test(a) ? 'Firefox' : /safari/i.test(a) ? 'Safari' : '';
+  return device(a) + ' ' + [os, br].filter(Boolean).join(' · ');
+};
 const device = a => /iphone|android.*mobile/i.test(a) ? '📱' : /ipad|tablet|android/i.test(a) ? '📲' : '💻';
 // ---------- הגדרות הרשמה ----------
 async function loadSignupSettings() {
@@ -1238,6 +1244,33 @@ $('signup-settings').onsubmit = async e => {
   } catch (err) { toast(err.message, 5000); }
 };
 
+// תאריך ושעה מלאים: "יום ב׳ 07.12 · 11:27"
+function whenFull(ts) {
+  const d = new Date(ts);
+  const day = d.toLocaleDateString('he-IL', { weekday: 'short' });
+  const dm = String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0');
+  const today = new Date(); const y = new Date(Date.now() - 864e5);
+  const label = d.toDateString() === today.toDateString() ? 'היום' : d.toDateString() === y.toDateString() ? 'אתמול' : day + ' ' + dm;
+  return label + ' · ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+}
+// היסטוריית כניסות: שורה נפתחת מתחת למשתמש
+async function showLogins(u, tr) {
+  const next = tr.nextElementSibling;
+  if (next && next.classList.contains('logins-row')) { next.remove(); return; }
+  let r;
+  try { r = await api('GET', '/api/users/' + u.id + '/logins'); } catch (e) { toast(e.message); return; }
+  const row = el('tr', 'logins-row'), td = el('td'); td.colSpan = 7;
+  td.appendChild(el('b', '', '📜 כניסות אחרונות של ' + (u.name || u.email) + (r.loginCount ? ' (' + r.loginCount + ' בסך הכול)' : '')));
+  const ul = el('ul', 'logins-list');
+  if (!r.logins.length) ul.appendChild(el('li', 'muted', 'אין עדיין כניסות רשומות'));
+  for (const l of r.logins) {
+    const li = el('li', '', whenFull(l.at) + ' · ' + deviceName(l.agent));
+    li.title = (l.ip || '') + '\n' + (l.agent || '');
+    ul.appendChild(li);
+  }
+  td.appendChild(ul); row.appendChild(td); tr.after(row);
+}
+
 async function loadUsers() {
   clearTimeout(usersTimer);
   let users = [];
@@ -1247,7 +1280,7 @@ async function loadUsers() {
   const pend = users.filter(u => u.pending).length;
   $('users-summary').textContent = '🟢 ' + online + ' מחוברים עכשיו · 🎮 ' + games + ' משחקים פעילים · ' + users.length + ' משתמשים' + (pend ? ' · ⏳ ' + pend + ' ממתינים לאישור' : '');
   const t = $('users-table'); t.innerHTML = '';
-  t.innerHTML = '<tr><th>מצב</th><th>שם</th><th>אימייל</th><th>משחקים פעילים</th><th>נרשם</th><th></th></tr>';
+  t.innerHTML = '<tr><th>מצב</th><th>שם</th><th>אימייל</th><th>כניסה אחרונה</th><th>משחקים פעילים</th><th>נרשם</th><th></th></tr>';
   users.sort((a, b) => (!!b.pending - !!a.pending) || (b.live.online - a.live.online) || ((b.live.games || []).length - (a.live.games || []).length));
   for (const u of users) {
     const L = u.live, tr = el('tr', L.online ? 'is-online' : '');
@@ -1257,12 +1290,23 @@ async function loadUsers() {
       const d = el('div', 'muted small-txt', L.devices.map(x => device(x.agent)).join(' ') + ' · נכנס ' + ago(L.since));
       d.title = L.devices.map(x => (x.ip || '') + ' · ' + x.agent).join('\n');
       st.appendChild(d);
-    } else st.append(el('span', 'dot-offline', ''), document.createTextNode(u.pending ? ' ⏳ ממתין לתשלום' : u.disabled ? ' ⛔ מושבת' : ' לא מחובר'));
+    } else {
+      st.append(el('span', 'dot-offline', ''), document.createTextNode(u.pending ? ' ⏳ ממתין לתשלום' : u.disabled ? ' ⛔ מושבת' : ' לא מחובר'));
+      if (u.lastSeenAt) { const d = el('div', 'muted small-txt', 'נראה לאחרונה ' + ago(u.lastSeenAt)); d.title = whenFull(u.lastSeenAt); st.appendChild(d); }
+    }
     if (u.pending) tr.classList.add('is-pending');
     const gm = el('td');
     for (const g of L.games || []) gm.appendChild(el('div', 'game-pill', '🎮 ' + g.title + ' · ' + g.code + ' · ' + g.players + ' משתתפים'));
     if (!(L.games || []).length) gm.textContent = '-';
-    tr.append(st, el('td', '', u.name || ''), el('td', '', u.email), gm, el('td', '', u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : ''));
+    const ll = el('td', 'last-login');
+    if (u.lastLoginAt) {
+      ll.appendChild(el('div', '', whenFull(u.lastLoginAt)));
+      const more = el('button', 'linkish', '📜 ' + (u.loginCount || 1) + ' כניסות');
+      more.type = 'button'; more.title = 'כל הכניסות האחרונות, עם שעה ומכשיר';
+      more.onclick = () => showLogins(u, tr);
+      ll.appendChild(more);
+    } else ll.appendChild(el('span', 'muted', u.id === 'admin' ? '-' : 'עוד לא נכנס'));
+    tr.append(st, el('td', '', u.name || ''), el('td', '', u.email), ll, gm, el('td', '', u.createdAt ? new Date(u.createdAt).toLocaleDateString('he-IL') : ''));
     const td = el('td', 'acts'), act = el('div', 'acts-in'); td.appendChild(act);
     const mine = status.user && status.user.id === u.id;
     if (u.id !== 'admin' && !mine) {
@@ -1603,6 +1647,10 @@ function renderManage() {
     if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
     if (inQ) badges.appendChild(el('span', 'mp-badge ' + (p.answered ? 'green' : 'gray'), p.answered ? '✓ ענה' : 'עוד לא ענה'));
     top.append(nm, badges, el('span', 'mp-score', p.score));
+    if (p.joinedAt) {
+      const jt = new Date(p.joinedAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      row.appendChild(el('div', 'mp-time', '🕐 נכנס ' + jt + (!p.online && !p.manual && p.leftAt ? ' · התנתק ' + new Date(p.leftAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '')));
+    }
     row.appendChild(top);
     const acts = el('div', 'mp-acts');
     const btn = (t, title, fn, cls) => { const b = el('button', 'small ' + (cls || 'secondary'), t); b.type = 'button'; b.title = title; b.onclick = fn; acts.appendChild(b); return b; };

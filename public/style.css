@@ -819,3 +819,12 @@ body.theme-arcade .o4, body.theme-arcade .o5, body.theme-arcade .o6, body.theme-
 @media (prefers-reduced-motion: reduce) { .fly-name { animation: flyFade 2.5s forwards; bottom: 30%; } @keyframes flyFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 #rev-board li { animation: optIn .45s both; }
 #rev-board .empty-first { justify-content: center; opacity: .8; }
+
+/* ===== כניסות משתמשים ===== */
+.last-login { white-space: nowrap; font-size: .92rem; }
+.linkish { background: none !important; box-shadow: none !important; color: #6d28d9 !important; padding: 0 !important; min-height: 0 !important; font-size: .85rem; text-decoration: underline; }
+.logins-row td { background: #f5f3ff; }
+.logins-list { margin: 6px 0 2px; padding-inline-start: 20px; columns: 2; column-gap: 30px; font-size: .9rem; }
+.logins-list li { margin: 2px 0; break-inside: avoid; }
+@media (max-width: 700px) { .logins-list { columns: 1; } }
+.mp-time { font-size: .78rem; color: #64748b; margin-top: 2px; }

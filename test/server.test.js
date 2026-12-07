@@ -566,3 +566,20 @@ test('signup is closed by default; admin opens it free or paid (pending until ap
     assert.equal((await http(ctx, 'POST', '/api/signup', { email: 'c@b.co', password: 'secret1', name: 'x' })).status, 403);
   } finally { await ctx.close(); }
 });
+
+test('admin sees when each user logged in (history with device) and when last seen', async () => {
+  const ctx = await start();
+  try {
+    const admin = await login(ctx);
+    await http(ctx, 'POST', '/api/users', { email: 'u@x.co', password: 'secret1', name: 'יוסי' }, admin);
+    const ua = 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile';
+    for (let i = 0; i < 2; i++) await fetch(ctx.url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'user-agent': ua }, body: JSON.stringify({ email: 'u@x.co', password: 'secret1' }) });
+    const users = (await http(ctx, 'GET', '/api/users', undefined, admin)).body;
+    const u = users.find(x => x.email === 'u@x.co');
+    assert.ok(u.lastLoginAt > 0); assert.equal(u.loginCount, 2); assert.equal(u.logins, undefined, 'history not in the list');
+    assert.ok(users.find(x => x.id === 'admin').lastLoginAt > 0, 'admin logins tracked too');
+    const h = (await http(ctx, 'GET', '/api/users/' + u.id + '/logins', undefined, admin)).body;
+    assert.equal(h.logins.length, 2); assert.match(h.logins[0].agent, /Android/);
+    assert.equal((await http(ctx, 'GET', '/api/users/nope/logins', undefined, admin)).status, 404);
+  } finally { await ctx.close(); }
+});

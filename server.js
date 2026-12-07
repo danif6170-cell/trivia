@@ -116,9 +116,16 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   api.get('/users', auth.adminOnly, wrap(async (req, res) => {
     const live = game.admin.live();
     const users = await store.listUsers();
-    const list = [{ id: 'admin', name: 'מנהל המערכת', email: 'admin', role: 'admin', createdAt: 0 }, ...users]
-      .map(({ passHash, ...u }) => ({ ...u, live: live[u.id] || { online: false, connections: 0 } }));
+    const adm = await store.getActivity('admin');
+    const list = [{ id: 'admin', name: 'מנהל המערכת', email: 'admin', role: 'admin', createdAt: 0, lastLoginAt: adm.lastLoginAt, lastSeenAt: adm.lastSeenAt, loginCount: adm.loginCount }, ...users]
+      .map(({ passHash, logins, ...u }) => ({ ...u, live: live[u.id] || { online: false, connections: 0 } }));
     res.json(list);
+  }));
+  // היסטוריית כניסות של משתמש
+  api.get('/users/:id/logins', auth.adminOnly, wrap(async (req, res) => {
+    const a = await store.getActivity(String(req.params.id));
+    if (!a) return res.status(404).json({ error: 'המשתמש לא נמצא' });
+    res.json({ logins: a.logins || [], lastLoginAt: a.lastLoginAt, lastSeenAt: a.lastSeenAt, loginCount: a.loginCount || 0 });
   }));
   // ניתוק משתמש מכל המכשירים (ואופציונלית סגירת המשחקים שלו)
   api.post('/users/:id/kick', auth.adminOnly, wrap(async (req, res) => {
