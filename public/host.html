@@ -558,7 +558,8 @@
 <div id="robot" class="robot hidden" aria-live="polite">
   <div class="robot-bubble" id="robot-say"></div>
   <div class="robot-body">
-    <video id="robot-video" class="robot-video" playsinline preload="auto"></video>
+    <video id="robot-video" class="robot-video-src" playsinline preload="auto" crossorigin="anonymous"></video>
+    <canvas id="robot-canvas" class="robot-video" width="360" height="360"></canvas>
     <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
       <line x1="60" y1="8" x2="60" y2="22" stroke="#2b1b4d" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="8" r="6" fill="#ff4d8d" class="rb-light"/>
       <rect x="18" y="22" width="84" height="66" rx="22" fill="#ffd23f" stroke="#2b1b4d" stroke-width="4"/>

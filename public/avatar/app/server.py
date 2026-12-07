@@ -29,12 +29,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-VERSION = '1.1.0'
+VERSION = '1.3.0'
 PORT = int(os.environ.get('TRIVIA_AVATAR_PORT', '7861'))
 ALLOWED_ORIGINS = ('https://trivia-efe0.onrender.com',)
 TTS_REPO = 'notmax123/BlueV3-onnx'
 MAX_TEXT = 400
-LIP_MODEL = os.environ.get('TRIVIA_AVATAR_LIP', 'edtalk_256')
 
 S = {
     'root': '', 'data': '', 'ff_python': '', 'ff_src': '', 'bin': '', 'manifest': {},
@@ -168,6 +167,7 @@ def enroll(name, raw_path):
         save_settings(st)
         os.remove(raw_path)
         log('Profile ready: %s' % name)
+        threading.Thread(target=clean_base, args=(pid,), daemon=True).start()
         return pid
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
@@ -308,12 +308,133 @@ def detect_provider():
 
 
 def clip_key(text, profile):
-    raw = '|'.join([VERSION, LIP_MODEL, profile['id'], voice_stamp(profile['id']), text])
+    raw = '|'.join([VERSION, lip_model(), profile['id'], voice_stamp(profile['id']), 'clean' if CLEAN_BG else 'raw', text])
     return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
 
 
 def clip_path(key):
     return os.path.join(S['data'], 'clips', key + '.mp4')
+
+
+CLEAN_BG = os.environ.get('TRIVIA_AVATAR_BG', 'clean') != 'keep'
+GREEN = '0 255 0 255'  # הרקע מוחלף בירוק אחיד, והדפדפן הופך אותו לשקוף
+_clean_lock = threading.Lock()
+
+
+def clean_base(pid):
+    """The person without the room behind: once per profile, the video is cut to a square around the middle and the
+    background is replaced with plain green (FaceFusion background remover). The game screen makes the green
+    transparent, so only the person shows - like a presenter on a studio screen."""
+    d = pdir(pid)
+    base = os.path.join(d, 'base.mp4')
+    if not CLEAN_BG:
+        return base
+    out = os.path.join(d, 'base_clean.mp4')
+    with _clean_lock:
+        if os.path.exists(out):
+            return out
+        S['note'] = 'Removing the background from the video (one time per person, a few minutes)...'
+        log(S['note'])
+        work = os.path.join(S['data'], 'work', 'clean-' + pid)
+        os.makedirs(work, exist_ok=True)
+        try:
+            sq = os.path.join(work, 'square.mp4')
+            sh([tool('ffmpeg'), '-v', 'error', '-y', '-i', base, '-an',
+                '-vf', "crop='min(iw,ih)':'min(iw,ih)',scale=512:512", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16',
+                '-pix_fmt', 'yuv420p', sq], 900)
+            tmp = os.path.join(work, 'clean.mp4')
+            run_live([S['ff_python'], os.path.join(S['ff_src'], 'facefusion.py'), 'headless-run',
+                      '--processors', 'background_remover', '--background-remover-model', 'modnet',
+                      '--background-remover-fill-color', *GREEN.split(), '--background-remover-despill-color', *GREEN.split(),
+                      '-t', sq, '-o', tmp, '--execution-providers', detect_provider(),
+                      '--output-video-encoder', 'libx264', '--output-video-quality', '90',
+                      '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'info'], cwd=S['ff_src'])
+            if not os.path.exists(tmp):
+                raise RuntimeError('background removal did not create a video')
+            os.replace(tmp, out)
+            log('Background removed')
+            return out
+        except Exception as e:
+            log('Background removal failed, using the full picture: %s' % e)
+            return base
+        finally:
+            S['note'] = ''
+            shutil.rmtree(work, ignore_errors=True)
+
+
+# ---- quality / speed of the lips ----
+LIP_MODELS = {'fast': 'wav2lip_gan_96', 'quality': 'edtalk_256'}
+
+
+def lip_model():
+    return os.environ.get('TRIVIA_AVATAR_LIP') or LIP_MODELS.get(settings().get('quality', 'fast'), 'wav2lip_gan_96')
+
+
+class FFWorker:
+    """FaceFusion stays loaded in one process (ff_worker.py) - no reloading of the models for every sentence."""
+    def __init__(self):
+        self.p = None
+        self.model = None
+        self.lock = threading.Lock()
+        self.broken = False
+
+    def _start(self, model):
+        self.stop()
+        tmp = os.path.join(S['data'], 'work', 'ff-tmp')
+        os.makedirs(tmp, exist_ok=True)
+        self.p = subprocess.Popen([S['ff_python'], os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ff_worker.py'),
+                                   S['ff_src'], model, detect_provider(), tmp],
+                                  cwd=S['ff_src'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  creationflags=NOWIN, text=True, encoding='utf-8', errors='replace', bufsize=1)
+        self.model = model
+        msg = self._read()
+        if not msg or not msg.get('ready'):
+            self.stop()
+            raise RuntimeError('face engine did not start: %s' % (msg or {}).get('error', 'no answer'))
+        log('Face engine loaded (%s) - next sentences are faster' % model)
+
+    def _read(self):
+        for line in self.p.stdout:
+            line = line.rstrip()
+            if line.startswith('@@ '):
+                return json.loads(line[3:])
+            if line:
+                print('   ' + line[:200], flush=True)
+        return None
+
+    def run(self, wav, seg, out, model):
+        if self.broken:
+            return False
+        with self.lock:
+            try:
+                if not self.p or self.p.poll() is not None or self.model != model:
+                    self._start(model)
+                jid = os.path.basename(os.path.dirname(out))
+                self.p.stdin.write(json.dumps({'id': jid, 's': wav, 't': seg, 'o': out}) + '\n')
+                self.p.stdin.flush()
+                msg = self._read()
+                if msg and msg.get('code') == 0 and os.path.exists(out):
+                    return True
+                log('Face engine job failed: %s' % (msg and msg.get('code')))
+                if msg is None:
+                    self.stop()
+                return False
+            except Exception as e:
+                log('Face engine (loaded mode) not working, using the slow mode: %s' % e)
+                self.broken = True
+                self.stop()
+                return False
+
+    def stop(self):
+        if self.p:
+            try:
+                self.p.kill()
+            except Exception:
+                pass
+        self.p = None
+
+
+FF = FFWorker()
 
 
 def make_clip(key, text, profile):
@@ -334,7 +455,7 @@ def make_clip(key, text, profile):
         dur = len(audio) / sr
         t1 = time.time()
         # 2. a piece of the person's own video, as long as the sentence (looped if needed)
-        base = os.path.join(pdir(profile['id']), 'base.mp4')
+        base = clean_base(profile['id'])
         bdur = duration(base)
         start = random.uniform(0, max(0.0, bdur - dur - 0.2)) if bdur > dur + 0.5 else 0.0
         seg = os.path.join(work, 'face.mp4')
@@ -342,14 +463,17 @@ def make_clip(key, text, profile):
             '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '17', '-pix_fmt', 'yuv420p', seg], 300)
         # 3. lip sync with FaceFusion (mouth follows the new voice)
         out = os.path.join(work, 'out.mp4')
-        log('Voice ready (%.1fs). Moving the lips... (the first time FaceFusion downloads its models)' % (t1 - t0))
-        run_live([S['ff_python'], os.path.join(S['ff_src'], 'facefusion.py'), 'headless-run',
-            '--processors', 'lip_syncer', '--lip-syncer-model', LIP_MODEL,
-            '-s', wav, '-t', seg, '-o', out,
-            '--execution-providers', detect_provider(),
-            '--face-selector-mode', 'one',
-            '--output-video-encoder', 'libx264', '--output-video-quality', '85',
-            '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'info'], cwd=S['ff_src'])
+        log('Voice ready (%.1fs). Moving the lips...' % (t1 - t0))
+        model = lip_model()
+        if not FF.run(wav, seg, out, model):  # the loaded engine failed: one-off run as a fallback
+            run_live([S['ff_python'], os.path.join(S['ff_src'], 'facefusion.py'), 'headless-run',
+                '--processors', 'lip_syncer', '--lip-syncer-model', model,
+                '-s', wav, '-t', seg, '-o', out,
+                '--execution-providers', detect_provider(),
+                '--face-selector-mode', 'one',
+                '--output-video-encoder', 'libx264', '--output-video-quality', '85',
+                '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'info'], cwd=S['ff_src'])
+        t2 = time.time()
         if not os.path.exists(out):
             raise RuntimeError('FaceFusion did not create a video (is the face clearly visible?)')
         # 4. web friendly (starts playing before fully loaded) + the voice
@@ -358,7 +482,7 @@ def make_clip(key, text, profile):
         sh([tool('ffmpeg'), '-v', 'error', '-y', '-i', out, '-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
             '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-shortest', '-movflags', '+faststart', clip_path(key) + '.tmp.mp4'], 120)
         os.replace(clip_path(key) + '.tmp.mp4', clip_path(key))
-        log('Clip ready in %.1fs (voice %.1fs): %s' % (time.time() - t0, t1 - t0, text[:50]))
+        log('Clip ready in %.1fs (voice %.1fs, lips %.1fs): %s' % (time.time() - t0, t1 - t0, t2 - t1, text[:50]))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -481,11 +605,11 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 q = sum(1 for j in JOBS.values() if j['status'] in ('queued', 'working'))
             return self._send(200, {
-                'ok': True, 'version': VERSION, 'engine': S['tts_state'], 'note': S['note'],
+                'ok': True, 'version': VERSION, 'chroma': 'green' if CLEAN_BG else None, 'engine': S['tts_state'], 'note': S['note'],
                 'ready': bool(prof) and S['tts_state'] == 'ready',
                 'profile': prof and {'id': prof['id'], 'name': prof['name']},
                 'profiles': [{'id': p['id'], 'name': p['name'], 'ready': p['ready'], 'samples': p.get('samples', 0)} for p in profiles()],
-                'queue': q, 'gpu': S['provider'],
+                'queue': q, 'gpu': S['provider'], 'quality': settings().get('quality', 'fast'),
             })
         m = re.fullmatch(r'/job/([0-9a-f]{20})', path)
         if m:
@@ -597,6 +721,14 @@ class Handler(BaseHTTPRequestHandler):
                     if os.path.exists(raw):
                         os.remove(raw)
                 return self._send(200, {'ok': True, 'samples': count})
+            if path == '/quality':
+                if (urlparse(self.headers.get('Origin') or 'http://127.0.0.1').hostname or '') not in ('127.0.0.1', 'localhost'):
+                    return self._send(403, {'error': 'local only'})
+                b = self._json()
+                st = settings()
+                st['quality'] = 'quality' if b.get('quality') == 'quality' else 'fast'
+                save_settings(st)
+                return self._send(200, {'ok': True, 'quality': st['quality']})
             if path == '/active':
                 if (urlparse(self.headers.get('Origin') or 'http://127.0.0.1').hostname or '') not in ('127.0.0.1', 'localhost'):
                     return self._send(403, {'error': 'local only'})
@@ -642,6 +774,18 @@ def cleanup_clips(max_files=3000):
             pass
 
 
+def warm_face():
+    """Loads the face engine right away (in the background), so the first sentence of the game doesn't wait for it."""
+    time.sleep(3)
+    if active_profile():
+        try:
+            with FF.lock:
+                if not FF.p:
+                    FF._start(lip_model())
+        except Exception as e:
+            log('Face engine warm-up: %s' % e)
+
+
 def main(root, manifest=None, ff_python='', ff_src='', bin_dir=''):
     S.update(root=root, data=os.path.join(root, 'data'), manifest=manifest or {}, ff_python=ff_python, ff_src=ff_src, bin=bin_dir)
     for sub in ('profiles', 'clips', 'work'):
@@ -652,6 +796,7 @@ def main(root, manifest=None, ff_python='', ff_src='', bin_dir=''):
     threading.Thread(target=load_tts, daemon=True).start()
     threading.Thread(target=detect_provider, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=warm_face, daemon=True).start()
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = 'http://127.0.0.1:%d/' % PORT
     log('Ready: %s  (version %s)' % (url, VERSION))

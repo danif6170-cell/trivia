@@ -66,13 +66,38 @@ const Robot = (() => {
     }
     return avReady.get(text);
   }
+  // הרקע הירוק של הדמות הופך לשקוף: רואים רק את האדם, "מרחף" על המסך
+  function chromaKey(v, cv) {
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    const draw = () => {
+      if (!v.videoWidth) return;
+      const w = cv.width, h = cv.height;
+      ctx.drawImage(v, 0, 0, w, h);
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2], mx = r > b ? r : b, green = g - mx;
+        if (green > 18) {
+          const a = green >= 90 ? 0 : 1 - (green - 18) / 72;   // שוליים רכים
+          d[i + 3] = a * 255;
+          d[i + 1] = mx + (g - mx) * 0.15;                    // מוריד את הירוק שנדבק לשוליים
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    };
+    let on = true;
+    const loop = () => { if (!on) return; draw(); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop); };
+    loop();
+    return () => { on = false; draw(); };
+  }
   function playVideo(url) {
     return new Promise(resolve => {
-      const box = $('robot'), v = $('robot-video');
-      if (!v) return resolve();
+      const box = $('robot'), v = $('robot-video'), cv = $('robot-canvas');
+      if (!v || !cv) return resolve();
       box.classList.add('avatar-on');
       v.muted = false; v.src = url; current = v;
-      const fin = () => { if (current === v) current = null; v.onended = v.onerror = null; resolve(); };
+      let stop = null;
+      v.onplaying = () => { if (!stop) stop = chromaKey(v, cv); };
+      const fin = () => { if (current === v) current = null; v.onended = v.onerror = v.onplaying = null; if (stop) stop(); resolve(); };
       v.onended = fin; v.onerror = fin;
       v.play().catch(fin);
     });

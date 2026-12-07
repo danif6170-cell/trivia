@@ -35,6 +35,8 @@
   .err { color: #b91c1c; font-weight: 600; min-height: 1.2em; }
   .big { font-size: 2.2rem; font-weight: 800; color: #db2777; min-width: 60px; text-align: center; }
   .hidden { display: none !important; }
+  .stage { margin-top: 10px; border-radius: 16px; background: radial-gradient(circle at 50% 30%, #7c3aed, #1e1b4b); display: flex; justify-content: center; padding: 10px; }
+  .stage canvas { width: 300px; height: 300px; filter: drop-shadow(0 16px 24px rgba(0,0,0,.5)); }
 </style>
 </head>
 <body>
@@ -47,6 +49,12 @@
   <div class="card">
     <div class="status"><span class="dot" id="dot"></span><span id="st">בודק...</span></div>
     <p class="muted" id="st2"></p>
+  </div>
+
+  <div class="card">
+    <h2>⚡ מהירות או איכות</h2>
+    <label class="check"><input type="radio" name="q" value="fast"> <span><b>מהיר</b> - משפט מוכן תוך כמה שניות. הפה קצת פחות חד (מומלץ למשחק).</span></label>
+    <label class="check"><input type="radio" name="q" value="quality"> <span><b>איכותי</b> - פה חד וטבעי יותר, אבל כל משפט לוקח הרבה יותר זמן.</span></label>
   </div>
 
   <div class="card">
@@ -112,7 +120,9 @@
       <button type="button" id="try">▶ שהדמות תגיד את זה</button>
       <span class="muted" id="tryst"></span>
     </div>
-    <video id="out" controls playsinline class="hidden" style="margin-top:10px"></video>
+    <div id="outBox" class="hidden stage"><canvas id="outCv" width="360" height="360"></canvas></div>
+    <video id="out" playsinline style="position:absolute;width:1px;height:1px;opacity:0"></video>
+    <p class="muted">כך הדמות תיראה במשחק: רק האדם, בלי החדר שמאחור (הרקע מוסר בפעם הראשונה, זה לוקח כמה דקות).</p>
   </div>
 </div>
 <script>
@@ -128,6 +138,7 @@ async function refresh() {
       : status.engine === 'loading' ? 'מכין את מנוע הקול... (בפעם הראשונה זה יכול לקחת כמה דקות)'
       : status.engine === 'error' ? 'מנוע הקול נכשל' : 'צריך להקליט דמות';
     $('st2').textContent = [status.note, status.queue ? 'בתור: ' + status.queue + ' משפטים' : '', status.gpu ? 'מעבד הפנים: ' + (status.gpu === 'cpu' ? 'מעבד רגיל (איטי)' : 'כרטיס המסך') : '', 'גרסה ' + status.version].filter(Boolean).join(' · ');
+    document.querySelectorAll('input[name=q]').forEach(r => { r.checked = r.value === (status.quality || 'fast'); });
     const box = $('profiles');
     if (status.profiles.length) {
       box.innerHTML = '';
@@ -147,6 +158,7 @@ async function refresh() {
   } catch { $('dot').className = 'dot bad'; $('st').textContent = 'המנוע לא עונה. פתחו שוב את "Trivia Avatar" מהשולחן.'; }
 }
 setInterval(refresh, 3000); refresh();
+document.querySelectorAll('input[name=q]').forEach(r => { r.onchange = () => fetch('/quality', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quality: r.value }) }); });
 
 function canSave() { $('save').disabled = !(blob && $('consent').checked && $('name').value.trim()); }
 $('consent').onchange = canSave; $('name').oninput = canSave;
@@ -213,6 +225,23 @@ $('vClear').onclick = async () => {
   await fetch('/voice/' + vProf.id, { method: 'DELETE' }); $('vErr').textContent = 'נמחקו.'; refresh();
 };
 
+// הרקע הירוק הופך לשקוף (כמו במשחק)
+function keyLoop(v, cv) {
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const draw = () => {
+    if (!v.videoWidth) return;
+    ctx.drawImage(v, 0, 0, cv.width, cv.height);
+    const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = r > b ? r : b, gr = g - mx;
+      if (gr > 18) { d[i + 3] = gr >= 90 ? 0 : (1 - (gr - 18) / 72) * 255; d[i + 1] = mx + (g - mx) * 0.15; }
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  const loop = () => { draw(); if (!v.paused && !v.ended) (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(loop) : requestAnimationFrame(loop)); };
+  v.onplaying = loop;
+}
+
 $('try').onclick = async () => {
   $('try').disabled = true; $('tryst').textContent = 'מכין...'; const t0 = Date.now();
   try {
@@ -226,7 +255,7 @@ $('try').onclick = async () => {
       await new Promise(r => setTimeout(r, 700));
     }
     $('tryst').textContent = '✓ מוכן תוך ' + Math.round((Date.now() - t0) / 1000) + ' שניות';
-    const v = $('out'); v.classList.remove('hidden'); v.src = '/clip/' + j.key + '.mp4'; v.play();
+    const v = $('out'); $('outBox').classList.remove('hidden'); v.src = '/clip/' + j.key + '.mp4'; v.play(); keyLoop(v, $('outCv'));
   } catch (e) { $('tryst').textContent = 'שגיאה: ' + e.message; }
   finally { $('try').disabled = false; }
 };

@@ -905,3 +905,8 @@ body.theme-arcade .o4, body.theme-arcade .o5, body.theme-arcade .o6, body.theme-
 .lobby-grid.phone-first .code-box { font-size: 4.2rem; padding: 4px 26px; }
 .lobby-grid.phone-first .call-lead { font-size: 1.7rem; }
 .lobby-grid.phone-first .qr-box { width: max-content; justify-self: start; } .lobby-grid.phone-first .web-join { justify-self: end; }
+/* דמות בלי רקע: רק האדם, עם צל רך */
+.robot-video-src { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.robot .robot-video { width: 300px; height: 300px; aspect-ratio: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; filter: drop-shadow(0 18px 28px rgba(0,0,0,.45)); }
+.robot.avatar-on .robot-body::after { content: ''; position: absolute; inset: auto 15% -6px 15%; height: 22px; border-radius: 50%; background: radial-gradient(rgba(0,0,0,.35), transparent 70%); z-index: -1; }
+.robot.avatar-on .robot-body { position: relative; }

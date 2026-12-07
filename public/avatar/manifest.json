@@ -4,8 +4,9 @@
   "sha256": "9aeb379dba52de346eaa0df446960b07850dbed1425f544fb8fc58e835f43a76"
  },
  "files": {
-  "page.html": "3a054775c798e6c589b685fe11993a0317c8b25ef2b8e398ee7a2a612416509b",
-  "server.py": "cb1e9d883460aa65d8a2014be2df05a994e97e76581e39d158b4854f7f8d326f"
+  "ff_worker.py": "5d286a722a895aa0742951424a009c83dfc2e2dc02fa0bc86658e219a2a7bd4b",
+  "page.html": "e7722e4df2fa6d86f4d9ecfbf447942e9123e92caa26b50eebf21447ea78083a",
+  "server.py": "7829eec0e8fda5b7c1d03bf4c5cc6866edf1edd68476a4748166bc3bb36b995f"
  },
  "core": [
   "blue-onnx==3.1.0",
