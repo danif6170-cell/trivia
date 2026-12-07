@@ -29,7 +29,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 PORT = int(os.environ.get('TRIVIA_AVATAR_PORT', '7861'))
 ALLOWED_ORIGINS = ('https://trivia-efe0.onrender.com',)
 TTS_REPO = 'notmax123/BlueV3-onnx'
@@ -310,9 +310,11 @@ def make_clip(key, text, profile):
             '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'info'], cwd=S['ff_src'])
         if not os.path.exists(out):
             raise RuntimeError('FaceFusion did not create a video (is the face clearly visible?)')
-        # 4. web friendly (starts playing before fully loaded)
+        # 4. web friendly (starts playing before fully loaded) + the voice
         os.makedirs(os.path.dirname(clip_path(key)), exist_ok=True)
-        sh([tool('ffmpeg'), '-v', 'error', '-y', '-i', out, '-c', 'copy', '-movflags', '+faststart', clip_path(key) + '.tmp.mp4'], 120)
+        # the sound is added here from our own voice file (does not depend on FaceFusion keeping the audio)
+        sh([tool('ffmpeg'), '-v', 'error', '-y', '-i', out, '-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
+            '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-shortest', '-movflags', '+faststart', clip_path(key) + '.tmp.mp4'], 120)
         os.replace(clip_path(key) + '.tmp.mp4', clip_path(key))
         log('Clip ready in %.1fs (voice %.1fs): %s' % (time.time() - t0, t1 - t0, text[:50]))
     finally:
