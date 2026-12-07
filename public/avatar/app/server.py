@@ -29,7 +29,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-VERSION = '1.0.2'
+VERSION = '1.1.0'
 PORT = int(os.environ.get('TRIVIA_AVATAR_PORT', '7861'))
 ALLOWED_ORIGINS = ('https://trivia-efe0.onrender.com',)
 TTS_REPO = 'notmax123/BlueV3-onnx'
@@ -130,6 +130,7 @@ def profiles():
                 p = json.load(f)
             p['id'] = pid
             p['ready'] = os.path.exists(os.path.join(base, pid, 'voice.json')) and os.path.exists(os.path.join(base, pid, 'base.mp4'))
+            p['samples'] = len([f for f in os.listdir(os.path.join(base, pid)) if re.fullmatch(r'voice_\d+\.json', f)])
             out.append(p)
         except Exception:
             pass
@@ -238,16 +239,58 @@ def wait_tts(timeout=900):
 _styles = {}
 
 
+def voice_files(pid):
+    """Extra voice samples (recorded close to the microphone) are better than the voice from the video: when they
+    exist, only they are used, averaged together. Otherwise the voice taken from the video."""
+    d = pdir(pid)
+    extra = sorted(f for f in os.listdir(d) if re.fullmatch(r'voice_\d+\.json', f)) if os.path.isdir(d) else []
+    return [os.path.join(d, f) for f in extra] or [os.path.join(d, 'voice.json')]
+
+
+def voice_stamp(pid):
+    return ';'.join('%s:%s' % (os.path.basename(f), os.path.getmtime(f)) for f in voice_files(pid))
+
+
 def style_of(profile):
-    path = os.path.join(pdir(profile['id']), 'voice.json')
-    key = (path, os.path.getmtime(path))
+    paths = voice_files(profile['id'])
+    key = voice_stamp(profile['id'])
     if key not in _styles:
-        from blue_onnx import load_voice_style
+        from blue_onnx import Style, load_voice_style, mean_speed_scale
         tts = wait_tts()
         if isinstance(tts, _BlueLazy) and tts.inst is None:
-            tts._get(style_json=path)
-        _styles[key] = load_voice_style([path])
+            tts._get(style_json=paths[0])
+        st = load_voice_style(paths)
+        if st.ttl.shape[0] > 1:  # several samples: one average voice (more stable, closer to the person)
+            st = Style(st.ttl.mean(axis=0, keepdims=True), st.dp.mean(axis=0, keepdims=True), model=st.model,
+                       speed_scale=mean_speed_scale(st.speed_scale))
+        _styles[key] = st
     return _styles[key]
+
+
+def add_voice_sample(pid, raw_path):
+    """A clean voice recording (about 10 s, close to the microphone) -> voice_N.json. Up to 5 samples."""
+    d = pdir(pid)
+    if not os.path.exists(os.path.join(d, 'profile.json')):
+        raise LookupError('no profile')
+    n = 1 + max([int(m.group(1)) for m in (re.fullmatch(r'voice_(\d+)\.json', f) for f in os.listdir(d)) if m] or [0])
+    if n > 5:
+        raise ValueError('כבר יש 5 דגימות. מחקו אותן והקליטו מחדש.')
+    wav = os.path.join(d, 'voice_%d.wav' % n)
+    sh([tool('ffmpeg'), '-v', 'error', '-y', '-i', raw_path, '-vn', '-ac', '1', '-ar', '48000',
+        '-af', 'silenceremove=start_periods=1:start_threshold=-45dB', '-t', '11', wav], 300)
+    if duration(wav) < 5:
+        os.remove(wav)
+        raise ValueError('ההקלטה קצרה מדי או שקטה מדי: צריך בערך 10 שניות של דיבור.')
+    wait_tts().voice_from_wav(wav, save_json=os.path.join(d, 'voice_%d.json' % n))
+    log('Voice sample %d saved' % n)
+    return n
+
+
+def clear_voice_samples(pid):
+    d = pdir(pid)
+    for f in os.listdir(d) if os.path.isdir(d) else []:
+        if re.fullmatch(r'voice_\d+\.(json|wav)', f):
+            os.remove(os.path.join(d, f))
 
 
 def detect_provider():
@@ -265,8 +308,7 @@ def detect_provider():
 
 
 def clip_key(text, profile):
-    vj = os.path.join(pdir(profile['id']), 'voice.json')
-    raw = '|'.join([VERSION, LIP_MODEL, profile['id'], str(os.path.getmtime(vj)), text])
+    raw = '|'.join([VERSION, LIP_MODEL, profile['id'], voice_stamp(profile['id']), text])
     return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:20]
 
 
@@ -442,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                 'ok': True, 'version': VERSION, 'engine': S['tts_state'], 'note': S['note'],
                 'ready': bool(prof) and S['tts_state'] == 'ready',
                 'profile': prof and {'id': prof['id'], 'name': prof['name']},
-                'profiles': [{'id': p['id'], 'name': p['name'], 'ready': p['ready']} for p in profiles()],
+                'profiles': [{'id': p['id'], 'name': p['name'], 'ready': p['ready'], 'samples': p.get('samples', 0)} for p in profiles()],
                 'queue': q, 'gpu': S['provider'],
             })
         m = re.fullmatch(r'/job/([0-9a-f]{20})', path)
@@ -539,6 +581,22 @@ class Handler(BaseHTTPRequestHandler):
                     if os.path.exists(raw):
                         os.remove(raw)
                 return self._send(200, {'ok': True, 'id': pid})
+            m = re.fullmatch(r'/voice/([0-9a-f]{10})', path)
+            if m:
+                if (urlparse(self.headers.get('Origin') or 'http://127.0.0.1').hostname or '') not in ('127.0.0.1', 'localhost'):
+                    return self._send(403, {'error': 'local only'})
+                n = int(self.headers.get('Content-Length') or 0)
+                if n < 10_000 or n > 50_000_000:
+                    return self._send(400, {'error': 'ההקלטה קצרה או ארוכה מדי'})
+                raw = os.path.join(S['data'], 'voice-upload-%d' % time.time())
+                with open(raw, 'wb') as f:
+                    f.write(self.rfile.read(n))
+                try:
+                    count = add_voice_sample(m.group(1), raw)
+                finally:
+                    if os.path.exists(raw):
+                        os.remove(raw)
+                return self._send(200, {'ok': True, 'samples': count})
             if path == '/active':
                 if (urlparse(self.headers.get('Origin') or 'http://127.0.0.1').hostname or '') not in ('127.0.0.1', 'localhost'):
                     return self._send(403, {'error': 'local only'})
@@ -561,6 +619,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if (urlparse(self.headers.get('Origin') or 'http://127.0.0.1').hostname or '') not in ('127.0.0.1', 'localhost'):
             return self._send(403, {'error': 'local only'})
+        mv = re.fullmatch(r'/voice/([0-9a-f]{10})', urlparse(self.path).path)
+        if mv:
+            clear_voice_samples(mv.group(1))
+            return self._send(200, {'ok': True})
         m = re.fullmatch(r'/profile/([0-9a-f]{10})', urlparse(self.path).path)
         if not m:
             return self._send(404, {'error': 'not found'})

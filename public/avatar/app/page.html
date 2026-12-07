@@ -31,6 +31,7 @@
   .prof { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
   .prof:last-child { border-bottom: 0; }
   .prof b { flex: 1; }
+  .prof .sec { padding: 6px 12px; font-size: .9rem; }
   .err { color: #b91c1c; font-weight: 600; min-height: 1.2em; }
   .big { font-size: 2.2rem; font-weight: 800; color: #db2777; min-width: 60px; text-align: center; }
   .hidden { display: none !important; }
@@ -51,6 +52,25 @@
   <div class="card">
     <h2>👤 הדמויות שלי</h2>
     <div id="profiles"><p class="muted">עוד אין דמויות. הקליטו את הראשונה למטה.</p></div>
+  </div>
+
+  <div class="card hidden" id="voiceCard">
+    <h2>🎙️ שיפור הקול של <span id="vName"></span></h2>
+    <p>כדי שהקול יהיה הכי דומה לך: מקליטים רק קול, קרוב למיקרופון, בחדר שקט, בדיבור רגיל ושמח כמו שתנחה את המשחק. כל הקלטה 10 שניות. הכי טוב 2-3 הקלטות: הקול שלהן מתמזג לקול אחד.</p>
+    <p class="muted">טיפ: מיקרופון של אוזניות או של הטלפון בדרך כלל טוב יותר ממיקרופון המחשב. אפשר גם להקליט בטלפון (הקלטה קולית) ולהעלות את הקובץ.</p>
+    <div class="row">
+      <button type="button" id="vRec">⏺ הקלטה (10 שניות)</button>
+      <span class="big hidden" id="vCount"></span>
+      <input type="file" id="vFile" accept="audio/*,video/*">
+    </div>
+    <audio id="vPlay" controls class="hidden" style="width:100%;margin-top:8px"></audio>
+    <div class="row" style="margin-top:8px">
+      <button type="button" id="vSave" disabled>💾 הוספת הדגימה</button>
+      <button type="button" class="danger" id="vClear">🗑 מחיקת כל הדגימות (חזרה לקול מהסרטון)</button>
+      <button type="button" class="sec" id="vClose">סגירה</button>
+    </div>
+    <p class="err" id="vErr"></p>
+    <div class="script">שלום לכולם וברוכים הבאים! איזה כיף שבאתם. היום נשחק יחד, ומי שעונה הכי מהר והכי נכון - מנצח. בהצלחה!</div>
   </div>
 
   <div class="card">
@@ -116,9 +136,12 @@ async function refresh() {
         const r = document.createElement('input'); r.type = 'radio'; r.name = 'act'; r.checked = status.profile && status.profile.id === p.id; r.disabled = !p.ready;
         r.onchange = () => fetch('/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) }).then(refresh);
         const b = document.createElement('b'); b.textContent = p.name + (p.ready ? '' : ' (לא הושלם)');
+        const vs = document.createElement('span'); vs.className = 'muted'; vs.textContent = p.samples ? '🎙️ ' + p.samples + ' דגימות קול' : '🎙️ קול מהסרטון';
+        const imp = document.createElement('button'); imp.className = 'sec'; imp.textContent = '🎙️ שיפור הקול';
+        imp.onclick = () => openVoice(p);
         const del = document.createElement('button'); del.className = 'danger'; del.textContent = '🗑'; del.title = 'מחיקה';
         del.onclick = async () => { if (confirm('למחוק את הדמות של ' + p.name + '?')) { await fetch('/profile/' + p.id, { method: 'DELETE' }); refresh(); } };
-        row.append(r, b, del); box.appendChild(row);
+        row.append(r, b, vs, imp, del); box.appendChild(row);
       }
     }
   } catch { $('dot').className = 'dot bad'; $('st').textContent = 'המנוע לא עונה. פתחו שוב את "Trivia Avatar" מהשולחן.'; }
@@ -155,6 +178,39 @@ $('save').onclick = async () => {
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; $('rec').disabled = true; }
     refresh();
   } catch (e) { $('err').textContent = 'לא הצליח: ' + e.message; canSave(); }
+};
+
+// ---- שיפור הקול: הקלטות קול נקיות ----
+let vProf = null, vBlob = null;
+function openVoice(p) { vProf = p; $('vName').textContent = p.name; $('voiceCard').classList.remove('hidden'); $('vErr').textContent = ''; $('voiceCard').scrollIntoView({ behavior: 'smooth' }); }
+$('vClose').onclick = () => $('voiceCard').classList.add('hidden');
+function vReady(b) { vBlob = b; const a = $('vPlay'); a.src = URL.createObjectURL(b); a.classList.remove('hidden'); $('vSave').disabled = false; }
+$('vFile').onchange = e => { if (e.target.files[0]) vReady(e.target.files[0]); };
+$('vRec').onclick = async () => {
+  try {
+    // בלי "שיפורים" של הדפדפן: הם משנים את הצליל של הקול
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 } });
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+    const mr = new MediaRecorder(st, { mimeType: type, audioBitsPerSecond: 256000 });
+    const parts = [];
+    mr.ondataavailable = e => e.data.size && parts.push(e.data);
+    mr.onstop = () => { st.getTracks().forEach(t => t.stop()); $('vCount').classList.add('hidden'); $('vRec').disabled = false; vReady(new Blob(parts, { type: mr.mimeType })); };
+    mr.start(500); $('vRec').disabled = true;
+    let left = 10; $('vCount').textContent = left; $('vCount').classList.remove('hidden');
+    const t = setInterval(() => { left--; $('vCount').textContent = left; if (left <= 0) { clearInterval(t); mr.stop(); } }, 1000);
+  } catch (e) { $('vErr').textContent = 'אין גישה למיקרופון: ' + e.message; }
+};
+$('vSave').onclick = async () => {
+  $('vSave').disabled = true; $('vErr').textContent = 'מעבד את הקול...';
+  try {
+    const r = await fetch('/voice/' + vProf.id, { method: 'POST', body: vBlob });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    $('vErr').textContent = '✓ נוספה דגימה ' + j.samples + '. נסו עכשיו בבדיקה למטה (משפט חדש).'; vBlob = null; $('vPlay').classList.add('hidden'); refresh();
+  } catch (e) { $('vErr').textContent = 'לא הצליח: ' + e.message; $('vSave').disabled = false; }
+};
+$('vClear').onclick = async () => {
+  if (!confirm('למחוק את כל דגימות הקול? הדמות תחזור לקול מהסרטון.')) return;
+  await fetch('/voice/' + vProf.id, { method: 'DELETE' }); $('vErr').textContent = 'נמחקו.'; refresh();
 };
 
 $('try').onclick = async () => {
