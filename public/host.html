@@ -141,6 +141,7 @@
               <label for="robot-voice">🔊 קול</label>
               <select id="robot-voice">
                 <option value="ai">קול טבעי וידידותי (AI)</option>
+                <option value="avatar">🎥 הדמות שלי מהמחשב (תוכנת Trivia Avatar)</option>
                 <option value="browser">קול של הדפדפן</option>
                 <option value="off">בלי קול (רק בועה)</option>
               </select>
@@ -173,6 +174,16 @@
           <div class="row" style="margin-top:8px;align-items:center">
             <button type="button" class="secondary small shrink" id="robot-try">▶ לשמוע את הרובוט</button>
             <span class="hint shrink" id="robot-voice-hint"></span>
+          </div>
+          <div id="avatar-box" class="avatar-box hidden">
+            <b>🎥 הדמות שלי</b>
+            <p id="avatar-st" class="hint">בודק אם התוכנה פועלת במחשב...</p>
+            <p class="hint">הדמות מדברת בקול שלך ובפנים שלך. היא נוצרת במחשב שלך (בחינם), ולכן המחשב הזה צריך להיות דלוק עם התוכנה פתוחה בזמן המשחק, ואת המשחק מנחים מאותו מחשב. המשפטים מוכנים מראש בזמן שממתינים בלובי.</p>
+            <div class="row" style="align-items:center">
+              <a class="btn-link shrink" href="/avatar/install.cmd" download="TriviaAvatar-install.cmd">⬇ הורדת התוכנה (Windows)</a>
+              <button type="button" class="secondary small shrink" id="avatar-check">🔄 בדיקה</button>
+              <a class="shrink" href="http://127.0.0.1:7861/" target="_blank" rel="noopener">⚙️ הקלטת הדמות</a>
+            </div>
           </div>
         </div>
       </div>
@@ -539,6 +550,7 @@
 <div id="robot" class="robot hidden" aria-live="polite">
   <div class="robot-bubble" id="robot-say"></div>
   <div class="robot-body">
+    <video id="robot-video" class="robot-video" playsinline preload="auto"></video>
     <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
       <line x1="60" y1="8" x2="60" y2="22" stroke="#2b1b4d" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="8" r="6" fill="#ff4d8d" class="rb-light"/>
       <rect x="18" y="22" width="84" height="66" rx="22" fill="#ffd23f" stroke="#2b1b4d" stroke-width="4"/>

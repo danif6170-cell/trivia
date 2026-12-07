@@ -406,3 +406,10 @@ test('robot host AI: natural voice (WAV, cached) and a line with a mood', async 
   assert.match(p, /מצחיק/); assert.match(p, /רבותיי/); assert.match(p, /"right":2/);
   await assert.rejects(createHostAI({ env: {}, fetchImpl: f }).tts({ text: 'x' }), /GEMINI/);
 });
+
+test('avatar manifest matches the files the PC program downloads', () => {
+  const fs = require('fs'); const path = require('path');
+  const { build } = require('../scripts/avatar-manifest');
+  const saved = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'avatar', 'manifest.json'), 'utf8'));
+  assert.deepEqual(saved, build(), 'run: node scripts/avatar-manifest.js');
+});

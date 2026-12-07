@@ -12,7 +12,7 @@ const Robot = (() => {
   const prepared = new Map();    // מספר שאלה -> תגובות מוכנות לכל תוצאה
   const kudosFor = new Set();
   const kudos = name => 'כל הכבוד, ' + name + '!';
-  const warm = (t, m) => { if (voiceMode() === 'ai' && !aiBroken) aiAudio(t, m).catch(() => {}); };
+  const warm = (t, m) => { if (voiceMode() === 'avatar' && avOk !== false) avatarPrep([t], true); else if (voiceMode() === 'ai' && !aiBroken) aiAudio(t, m).catch(() => {}); };
 
   const $ = id => document.getElementById(id);
   const later = (fn, ms) => { const t = setTimeout(() => { timers = timers.filter(x => x !== t); fn(); }, ms); timers.push(t); return t; };
@@ -24,7 +24,59 @@ const Robot = (() => {
   const spellCode = c => String(c).split('').map(d => DIGITS[+d] || d).join(', ');
   const ltr = s => '⁦' + s + '⁩'; // מספרים בתוך עברית: נשארים בסדר הנכון
   const S = () => (api ? api.settings() : {});
-  const voiceMode = () => { const v = S().robotVoice; return v === false || v === 'off' ? 'off' : v === 'browser' ? 'browser' : 'ai'; };
+  const voiceMode = () => { const v = S().robotVoice; return v === false || v === 'off' ? 'off' : v === 'browser' ? 'browser' : v === 'avatar' ? 'avatar' : 'ai'; };
+
+  // ----- דמות מצולמת מהמחשב של המנחה (התוכנה Trivia Avatar, רצה על המחשב) -----
+  const AV = 'http://127.0.0.1:7861';
+  const avKeys = new Map();   // טקסט -> מפתח הסרטון אצל התוכנה
+  const avReady = new Map();  // טקסט -> Promise<url>
+  let avOk = null;            // null = עוד לא נבדק
+  async function avatarStatus() {
+    try {
+      const r = await fetch(AV + '/status', { cache: 'no-store' });
+      const j = await r.json(); avOk = !!j.ready; return j;
+    } catch { avOk = false; return null; }
+  }
+  const post = (path, body) => fetch(AV + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; });
+  // הכנה מראש: התוכנה מכינה ברקע, לפי הסדר
+  function avatarPrep(texts, soon) {
+    const list = texts.map(t => String(t).replace(/[⁦-⁩]/g, '')).filter(t => t && !avKeys.has(t));
+    if (!list.length) return;
+    list.forEach(t => avKeys.set(t, null));
+    (soon ? Promise.all(list.map(t => post('/say', { text: t }).then(j => j.key))) : post('/prepare', { texts: list }).then(j => j.keys))
+      .then(keys => keys.forEach((k, i) => { if (k) avKeys.set(list[i], k); else avKeys.delete(list[i]); }))
+      .catch(() => list.forEach(t => avKeys.delete(t)));
+  }
+  // הסרטון של משפט: מחכה עד שהוא מוכן
+  function avatarClip(text) {
+    if (!avReady.has(text)) {
+      const p = (async () => {
+        let key = avKeys.get(text);
+        if (!key) { key = (await post('/say', { text, now: true })).key; avKeys.set(text, key); }
+        for (let i = 0; i < 900; i++) {
+          const s = await (await fetch(AV + '/job/' + key, { cache: 'no-store' })).json();
+          if (s.status === 'ready') return AV + '/clip/' + key + '.mp4';
+          if (s.status === 'error' || s.status === 'unknown') throw new Error(s.error || 'error');
+          await new Promise(r => setTimeout(r, 600));
+        }
+        throw new Error('timeout');
+      })();
+      p.catch(() => { avReady.delete(text); avKeys.delete(text); });
+      avReady.set(text, p);
+    }
+    return avReady.get(text);
+  }
+  function playVideo(url) {
+    return new Promise(resolve => {
+      const box = $('robot'), v = $('robot-video');
+      if (!v) return resolve();
+      box.classList.add('avatar-on');
+      v.muted = false; v.src = url; current = v;
+      const fin = () => { if (current === v) current = null; v.onended = v.onerror = null; resolve(); };
+      v.onended = fin; v.onerror = fin;
+      v.play().catch(fin);
+    });
+  }
 
   // ----- קול הדפדפן (גיבוי) -----
   function findVoice() {
@@ -80,10 +132,23 @@ const Robot = (() => {
     box.classList.remove('talk'); void box.offsetWidth; box.classList.add('talk');
     const spoken = (opts.speak || text).replace(/[⁦-⁩]/g, '');
     const minMs = Math.min(9000, 1200 + text.length * 55);
-    const mode = opts.mode || (aiBroken ? 'browser' : voiceMode());
+    let mode = opts.mode || voiceMode();
+    if (mode === 'avatar' && avOk === false && !opts.mode) mode = 'ai';
+    if (mode === 'ai' && aiBroken) mode = 'browser';
     duck(true);
     try {
-      if (mode === 'ai') {
+      if (mode === 'avatar') {
+        try {
+          const url = await Promise.race([avatarClip(spoken), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), opts.wait || 8000))]);
+          await playVideo(url);
+          return;
+        } catch (e) {
+          // הסרטון לא מוכן בזמן: רק בועה (ממשיך להיות מוכן לפעם הבאה). התוכנה לא פועלת: קול רגיל
+          if (e.message === 'slow') { await new Promise(r => later(r, minMs)); return; }
+          avOk = false;
+        }
+      }
+      if (mode === 'ai' || mode === 'avatar') {
         try {
           const url = await Promise.race([aiAudio(spoken, mood, opts.voice), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), opts.wait || 6000))]);
           await playUrl(url);
@@ -146,13 +211,14 @@ const Robot = (() => {
   return {
     init(a) { api = a; renderHold(); },
     hasBrowserVoice: () => !!browserVoice,
+    avatarStatus,
     get active() { return active; },
     // דוגמה מהעורך (עם ההגדרות שנבחרו)
     sample(st) {
       const b = $('robot');
       const wasHidden = b.classList.contains('hidden');
       b.classList.remove('hidden');
-      return say('שלום! אני המנחה שלכם היום. מוכנים? בואו נראה מי כאן הכי חכם!', { mood: 'excited', mode: st.robotVoice, voice: st.robotVoiceName })
+      return say('שלום! אני המנחה שלכם היום. מוכנים? בואו נראה מי כאן הכי חכם!', { mood: 'excited', mode: st.robotVoice, voice: st.robotVoiceName, wait: st.robotVoice === 'avatar' ? 180000 : undefined })
         .finally(() => { if (wasHidden && !active) later(() => b.classList.add('hidden'), 1500); });
     },
     show(view) {
@@ -168,7 +234,9 @@ const Robot = (() => {
     },
     // הכנה מראש של הקול לשאלות (כדי שלא יהיו המתנות במשחק)
     prefetch() {
-      if (voiceMode() !== 'ai') return;
+      const vm = voiceMode();
+      if (vm === 'avatar') avatarStatus();
+      if (vm !== 'ai' && vm !== 'avatar') return;
       const qs = (api.quiz() || []).filter(q => q.type !== 'slide').slice(0, 60);
       // לפי הסדר שבו יידרשו: פתיחה, שאלה 1, שאלה 2... ובסוף הסיום
       const jobs = [['מתחילים! בהצלחה לכולם. שלוש, שתיים, אחת!', 'excited'], ['כולם ענו! בואו נראה...', 'tension']];
@@ -179,6 +247,7 @@ const Robot = (() => {
         if (i === 1) jobs.push(['בואו נציץ בטבלה!', 'excited']);
       });
       jobs.push(['וזו הייתה השאלה האחרונה! ועכשיו... רגע האמת.', 'tension'], ['במקום השלישי...', 'tension'], ['במקום השני...', 'tension'], ['ובמקום הראשון...', 'tension'], ['תודה לכולם, היה כיף גדול!', 'celebrate']);
+      if (vm === 'avatar') { avatarPrep(jobs.map(j => j[0])); return; }
       let k = 0;
       const run = () => { if (k >= jobs.length || !active) return; const [t, m] = jobs[k++]; aiAudio(t, m).catch(() => {}).finally(() => setTimeout(run, 150)); };
       for (let i = 0; i < 5; i++) run(); // חמש במקביל

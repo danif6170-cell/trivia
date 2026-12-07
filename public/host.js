@@ -656,7 +656,9 @@ $('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
 function renderRobotSettings() {
   $('robot-on').checked = !!quiz.robot;
   $('robot-opts').classList.toggle('hidden', !quiz.robot);
-  const v = quiz.robotVoice === false ? 'off' : (quiz.robotVoice === 'browser' || quiz.robotVoice === 'off') ? quiz.robotVoice : 'ai';
+  const v = quiz.robotVoice === false ? 'off' : ['browser', 'off', 'avatar'].includes(quiz.robotVoice) ? quiz.robotVoice : 'ai';
+  $('avatar-box').classList.toggle('hidden', v !== 'avatar');
+  if (v === 'avatar') checkAvatar();
   $('robot-voice').value = v;
   $('robot-vname-box').classList.toggle('hidden', v !== 'ai');
   $('robot-vname').value = quiz.robotVoiceName || 'Achird';
@@ -665,6 +667,15 @@ function renderRobotSettings() {
   $('robot-notes').value = quiz.robotNotes || '';
   if (!status.ai && v === 'ai') $('robot-voice-hint').textContent = 'קול טבעי ותגובות AI צריכים מפתח GEMINI בשרת. בלעדיו הרובוט משתמש בקול הדפדפן.';
 }
+// בדיקה אם תוכנת הדמות פועלת במחשב הזה
+async function checkAvatar() {
+  $('avatar-st').textContent = 'בודק אם התוכנה פועלת במחשב...';
+  const s = await Robot.avatarStatus();
+  $('avatar-st').textContent = !s ? '⚪ התוכנה לא פועלת במחשב הזה. אם עוד לא התקנת - הורד והפעל את קובץ ההתקנה. אם כבר התקנת - פתח את "Trivia Avatar" מהשולחן. (אם הדפדפן שואל על גישה לרשת המקומית - לאשר.)'
+    : s.ready ? '🟢 מחובר! הדמות: ' + s.profile.name + (s.gpu ? ' · ' + (s.gpu === 'cpu' ? 'מעבד רגיל (איטי)' : 'כרטיס מסך') : '')
+    : s.profile ? '🟡 התוכנה פועלת ומכינה את המנוע... (' + (s.note || 'רגע') + ')' : '🟡 התוכנה פועלת, אבל עוד לא הוקלטה דמות. לחץ "הקלטת הדמות".';
+}
+$('avatar-check').onclick = checkAvatar;
 $('robot-on').onchange = e => { quiz.robot = e.target.checked; markDirty(); renderRobotSettings(); };
 $('robot-voice').onchange = e => { quiz.robotVoice = e.target.value; markDirty(); renderRobotSettings(); };
 $('robot-vname').onchange = e => { quiz.robotVoiceName = e.target.value; markDirty(); };
@@ -674,8 +685,8 @@ $('robot-notes').oninput = e => { quiz.robotNotes = e.target.value; markDirty();
 $('robot-try').onclick = async () => {
   const st = { robotVoice: $('robot-voice').value, robotVoiceName: $('robot-vname').value };
   if (st.robotVoice === 'browser' && !Robot.hasBrowserVoice()) { $('robot-voice-hint').textContent = 'לא נמצא קול עברי בדפדפן הזה. ב-Edge יש קול עברי טבעי (Avri). ב-Windows: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית.'; }
-  $('robot-try').disabled = true; $('robot-voice-hint').textContent = st.robotVoice === 'ai' ? 'מכין את הקול...' : '';
-  try { await Robot.sample(st); } finally { $('robot-try').disabled = false; if ($('robot-voice-hint').textContent === 'מכין את הקול...') $('robot-voice-hint').textContent = ''; }
+  $('robot-try').disabled = true; $('robot-voice-hint').textContent = st.robotVoice === 'ai' ? 'מכין את הקול...' : st.robotVoice === 'avatar' ? 'הדמות מכינה את המשפט (בפעם הראשונה זה יכול לקחת דקה)...' : '';
+  try { await Robot.sample(st); } finally { $('robot-try').disabled = false; if (/^(מכין את הקול|הדמות מכינה)/.test($('robot-voice-hint').textContent)) $('robot-voice-hint').textContent = ''; }
 };
 Robot.init({
   next: () => socket && socket.emit('host:next'),

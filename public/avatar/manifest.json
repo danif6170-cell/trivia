@@ -1,0 +1,31 @@
+{
+ "name": "trivia-avatar",
+ "launcher": {
+  "sha256": "9aeb379dba52de346eaa0df446960b07850dbed1425f544fb8fc58e835f43a76"
+ },
+ "files": {
+  "page.html": "6444e9796aadc1eec2c2b573a80583550a39a8c50aa65e849fb8155d2e8ed979",
+  "server.py": "0c2f24930f74398164f8346f5eb5f9f225c38e2db39699964e1df0ef5a9d87ce"
+ },
+ "core": [
+  "blue-onnx==3.1.0",
+  "soundfile",
+  "huggingface-hub"
+ ],
+ "facefusion": {
+  "version": "3.9.2",
+  "python": "3.12",
+  "url": "https://github.com/facefusion/facefusion/archive/refs/tags/3.9.2.zip",
+  "packages": [
+   "numpy==2.5.4",
+   "onnx==1.23.2",
+   "opencv-python-headless==5.0.0.93",
+   "tqdm==4.70.1",
+   "scipy==1.18.1",
+   "onnxruntime-directml==1.24.4"
+  ]
+ },
+ "ffmpeg": {
+  "url": "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+ }
+}

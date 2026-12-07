@@ -1,0 +1,3 @@
+public/avatar/install.cmd -text
+public/avatar/launcher.py -text
+public/avatar/app/* -text

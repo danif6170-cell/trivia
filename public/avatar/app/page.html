@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דמות המנחה - הגדרה</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', Rubik, Arial, sans-serif; background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #1f1a3d; min-height: 100vh; padding: 24px 12px; }
+  .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { color: #fff; margin: 0 0 4px; font-size: 1.8rem; }
+  .sub { color: #ddd6fe; margin: 0; }
+  .card { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 20px 50px -20px rgba(0,0,0,.5); }
+  .card h2 { margin: 0 0 10px; font-size: 1.25rem; }
+  .status { display: flex; gap: 10px; align-items: center; font-weight: 600; flex-wrap: wrap; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #f59e0b; flex: 0 0 auto; }
+  .dot.ok { background: #22c55e; } .dot.bad { background: #ef4444; }
+  .muted { color: #64748b; font-weight: 400; font-size: .92rem; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 10px 18px; cursor: pointer; background: linear-gradient(135deg, #7c3aed, #db2777); color: #fff; }
+  button.sec { background: #eef2ff; color: #3730a3; }
+  button.danger { background: #fee2e2; color: #b91c1c; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], textarea { font: inherit; width: 100%; padding: 10px 12px; border: 1.5px solid #e2e8f0; border-radius: 12px; }
+  label.check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  video { width: 100%; border-radius: 14px; background: #0f172a; max-height: 360px; }
+  .script { background: #f5f3ff; border-radius: 12px; padding: 12px 14px; line-height: 1.7; font-size: 1.05rem; }
+  ol.tips { margin: 6px 0; padding-inline-start: 22px; line-height: 1.7; }
+  .prof { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+  .prof:last-child { border-bottom: 0; }
+  .prof b { flex: 1; }
+  .err { color: #b91c1c; font-weight: 600; min-height: 1.2em; }
+  .big { font-size: 2.2rem; font-weight: 800; color: #db2777; min-width: 60px; text-align: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>🎥 דמות המנחה</h1>
+    <p class="sub">המנוע רץ על המחשב שלך. השאירו את החלון השחור פתוח בזמן המשחק.</p>
+  </div>
+
+  <div class="card">
+    <div class="status"><span class="dot" id="dot"></span><span id="st">בודק...</span></div>
+    <p class="muted" id="st2"></p>
+  </div>
+
+  <div class="card">
+    <h2>👤 הדמויות שלי</h2>
+    <div id="profiles"><p class="muted">עוד אין דמויות. הקליטו את הראשונה למטה.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>⏺️ הקלטת דמות חדשה</h2>
+    <ol class="tips">
+      <li>אור טוב על הפנים (מול חלון או מנורה), רקע שקט.</li>
+      <li>מסתכלים למצלמה, הפנים כולן בתוך התמונה, בלי יד מול הפה.</li>
+      <li>מדברים רגיל ונינוח כ-30 שניות. אפשר להקריא את הטקסט שמתחת. אפשר להניע קצת את הראש ולחייך: התנועות האלה יופיעו בדמות.</li>
+      <li>החדר שקט, בלי מוזיקה ברקע. הקול נלקח מ-10 השניות הראשונות.</li>
+    </ol>
+    <div class="script" id="script">שלום לכולם וברוכים הבאים! היום נשחק יחד במשחק טריוויה. אני אשאל שאלות, ואתם תענו מהטלפון הכי מהר שאפשר. מי שעונה נכון ומהר מתקדם בטבלה. בהצלחה לכולם, ושיהיה בכיף! מוכנים? אז בואו נתחיל. שאלה ראשונה, ואחריה עוד הרבה שאלות מעניינות.</div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="name" maxlength="40" placeholder="שם הדמות (למשל: דניאל)" style="max-width:260px">
+    </div>
+    <label class="check"><input type="checkbox" id="consent"> <span>אני מאשר שהאדם שמוקלט הוא אני, או שהוא יודע ומסכים שתיווצר ממנו דמות מדברת.</span></label>
+    <div class="grid2">
+      <div>
+        <video id="cam" autoplay muted playsinline></video>
+        <div class="row" style="margin-top:8px">
+          <button type="button" id="camOn" class="sec">📷 הפעלת מצלמה</button>
+          <button type="button" id="rec" disabled>⏺ הקלטה (30 שניות)</button>
+          <span class="big hidden" id="count"></span>
+        </div>
+      </div>
+      <div>
+        <p class="muted">או: העלאת סרטון מוכן (30 שניות בערך, עם קול):</p>
+        <input type="file" id="file" accept="video/*">
+        <p class="muted">אחרי ההקלטה או הבחירה לוחצים "שמירה". ההכנה לוקחת דקה-שתיים.</p>
+        <button type="button" id="save" disabled>💾 שמירת הדמות</button>
+        <p class="err" id="err"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🗣️ בדיקה</h2>
+    <textarea id="text" rows="2">שלום לכולם! מוכנים לשאלה הבאה?</textarea>
+    <div class="row" style="margin-top:8px">
+      <button type="button" id="try">▶ שהדמות תגיד את זה</button>
+      <span class="muted" id="tryst"></span>
+    </div>
+    <video id="out" controls playsinline class="hidden" style="margin-top:10px"></video>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let blob = null, stream = null, status = null;
+
+async function refresh() {
+  try {
+    status = await (await fetch('/status')).json();
+    const ready = status.ready;
+    $('dot').className = 'dot' + (ready ? ' ok' : status.engine === 'error' ? ' bad' : '');
+    $('st').textContent = ready ? '✓ מוכן! במשחק בוחרים בהגדרות הרובוט "🎥 הדמות מהמחשב שלי"'
+      : status.engine === 'loading' ? 'מכין את מנוע הקול... (בפעם הראשונה זה יכול לקחת כמה דקות)'
+      : status.engine === 'error' ? 'מנוע הקול נכשל' : 'צריך להקליט דמות';
+    $('st2').textContent = [status.note, status.queue ? 'בתור: ' + status.queue + ' משפטים' : '', status.gpu ? 'מעבד הפנים: ' + (status.gpu === 'cpu' ? 'מעבד רגיל (איטי)' : 'כרטיס המסך') : '', 'גרסה ' + status.version].filter(Boolean).join(' · ');
+    const box = $('profiles');
+    if (status.profiles.length) {
+      box.innerHTML = '';
+      for (const p of status.profiles) {
+        const row = document.createElement('div'); row.className = 'prof';
+        const r = document.createElement('input'); r.type = 'radio'; r.name = 'act'; r.checked = status.profile && status.profile.id === p.id; r.disabled = !p.ready;
+        r.onchange = () => fetch('/active', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) }).then(refresh);
+        const b = document.createElement('b'); b.textContent = p.name + (p.ready ? '' : ' (לא הושלם)');
+        const del = document.createElement('button'); del.className = 'danger'; del.textContent = '🗑'; del.title = 'מחיקה';
+        del.onclick = async () => { if (confirm('למחוק את הדמות של ' + p.name + '?')) { await fetch('/profile/' + p.id, { method: 'DELETE' }); refresh(); } };
+        row.append(r, b, del); box.appendChild(row);
+      }
+    }
+  } catch { $('dot').className = 'dot bad'; $('st').textContent = 'המנוע לא עונה. פתחו שוב את "Trivia Avatar" מהשולחן.'; }
+}
+setInterval(refresh, 3000); refresh();
+
+function canSave() { $('save').disabled = !(blob && $('consent').checked && $('name').value.trim()); }
+$('consent').onchange = canSave; $('name').oninput = canSave;
+
+$('camOn').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: { echoCancellation: false, noiseSuppression: true } });
+    $('cam').srcObject = stream; $('rec').disabled = false; $('err').textContent = '';
+  } catch (e) { $('err').textContent = 'אין גישה למצלמה או למיקרופון: ' + e.message; }
+};
+$('rec').onclick = () => {
+  const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 });
+  const parts = [];
+  mr.ondataavailable = e => e.data.size && parts.push(e.data);
+  mr.onstop = () => { blob = new Blob(parts, { type: mr.mimeType }); $('count').classList.add('hidden'); $('rec').disabled = false; $('err').textContent = '✓ הוקלט. אפשר לשמור.'; canSave(); };
+  mr.start(1000); $('rec').disabled = true;
+  let left = 30; $('count').textContent = left; $('count').classList.remove('hidden');
+  const t = setInterval(() => { left--; $('count').textContent = left; if (left <= 0) { clearInterval(t); mr.stop(); } }, 1000);
+};
+$('file').onchange = e => { blob = e.target.files[0] || null; canSave(); };
+$('save').onclick = async () => {
+  $('save').disabled = true; $('err').textContent = 'מכין את הדמות... (דקה-שתיים)';
+  try {
+    const r = await fetch('/enroll', { method: 'POST', headers: { 'X-Name': encodeURIComponent($('name').value.trim()), 'X-Consent': 'yes' }, body: blob });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    $('err').textContent = '✓ הדמות מוכנה! נסו אותה בבדיקה למטה.'; blob = null; $('file').value = '';
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; $('rec').disabled = true; }
+    refresh();
+  } catch (e) { $('err').textContent = 'לא הצליח: ' + e.message; canSave(); }
+};
+
+$('try').onclick = async () => {
+  $('try').disabled = true; $('tryst').textContent = 'מכין...'; const t0 = Date.now();
+  try {
+    const r = await fetch('/say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: $('text').value, now: true }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    for (;;) {
+      const s = await (await fetch('/job/' + j.key)).json();
+      if (s.status === 'ready') break;
+      if (s.status === 'error') throw new Error(s.error);
+      $('tryst').textContent = 'מכין... ' + Math.round((Date.now() - t0) / 1000) + ' שנ׳';
+      await new Promise(r => setTimeout(r, 700));
+    }
+    $('tryst').textContent = '✓ מוכן תוך ' + Math.round((Date.now() - t0) / 1000) + ' שניות';
+    const v = $('out'); v.classList.remove('hidden'); v.src = '/clip/' + j.key + '.mp4'; v.play();
+  } catch (e) { $('tryst').textContent = 'שגיאה: ' + e.message; }
+  finally { $('try').disabled = false; }
+};
+</script>
+</body>
+</html>
