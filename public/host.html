@@ -427,13 +427,19 @@
 <div id="v-lobby" class="wrap center game-view hidden">
   <button class="corner secondary small fs-btn" title="מסך מלא (F)">⛶ מסך מלא</button>
   <h1 id="lobby-title"></h1>
-  <div class="lobby-grid">
-    <div>
-      <p style="font-size:1.5rem">היכנסו מהטלפון לכתובת:</p>
-      <p id="join-url" class="join-url"></p>
-      <p style="font-size:1.5rem">והקישו את הקוד:</p>
+  <div class="lobby-grid" id="lobby-grid">
+    <!-- טלפון כשר: הדרך הראשית להצטרף -->
+    <div class="call-main hidden" id="call-main">
+      <p class="call-lead">📞 התקשרו למספר</p>
+      <div class="call-number" id="call-number" dir="ltr"></div>
+      <p class="call-lead">והקישו את הקוד</p>
       <div class="code-box" id="lobby-code"></div>
-      <p id="phone-join" class="phone-join hidden"></p>
+    </div>
+    <div class="web-join" id="web-join">
+      <p class="web-lead">היכנסו מהטלפון לכתובת:</p>
+      <p id="join-url" class="join-url"></p>
+      <p class="web-lead web-code-lead">והקישו את הקוד:</p>
+      <div class="code-box web-code" id="lobby-code-web"></div>
     </div>
     <div class="qr-box"><img id="lobby-qr" alt="קוד QR להצטרפות"><p>או סרקו</p></div>
   </div>
@@ -604,6 +610,22 @@
   </div>
 </div>
 
+<!-- ===== עוזר הצ'אט (AI עם שם) ===== -->
+<button type="button" id="chat-fab" class="chat-fab hidden" aria-label="צ'אט עם העוזר"><span class="chat-av" id="chat-fab-av"></span><span id="chat-fab-name"></span></button>
+<aside id="chat" class="chat hidden" aria-label="צ'אט עם העוזר">
+  <header class="chat-head">
+    <span class="chat-av big" id="chat-av"></span>
+    <div class="chat-who"><b id="chat-name"></b><small>עוזר AI · <span class="chat-online">●</span> זמין</small></div>
+    <button type="button" class="chat-icon" id="chat-menu" title="אפשרויות">⋮</button>
+    <button type="button" class="chat-icon" id="chat-close" title="סגירה">✕</button>
+  </header>
+  <div class="chat-msgs" id="chat-msgs" aria-live="polite"></div>
+  <div class="chat-chips" id="chat-chips"></div>
+  <form class="chat-form" id="chat-form">
+    <textarea id="chat-in" rows="1" maxlength="2000" placeholder="כתבו הודעה..." aria-label="הודעה"></textarea>
+    <button type="submit" class="chat-send" title="שליחה">➤</button>
+  </form>
+</aside>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/music.js"></script>
 <script src="/robot.js"></script>

@@ -583,3 +583,16 @@ test('admin sees when each user logged in (history with device) and when last se
     assert.equal((await http(ctx, 'GET', '/api/users/nope/logins', undefined, admin)).status, 404);
   } finally { await ctx.close(); }
 });
+
+test('assistant name: default, admin can rename, others cannot', async () => {
+  const ctx = await start();
+  try {
+    const admin = await login(ctx);
+    assert.equal((await http(ctx, 'GET', '/api/assistant', undefined, admin)).body.name, 'יוסי');
+    assert.equal((await http(ctx, 'PUT', '/api/assistant', { name: 'שמוליק' }, admin)).body.name, 'שמוליק');
+    assert.equal((await http(ctx, 'GET', '/api/assistant', undefined, admin)).body.name, 'שמוליק');
+    await http(ctx, 'POST', '/api/users', { email: 'z@x.co', password: 'secret1', name: 'ז' }, admin);
+    const u = (await http(ctx, 'POST', '/api/login', { email: 'z@x.co', password: 'secret1' })).headers.get('set-cookie').split(';')[0];
+    assert.equal((await http(ctx, 'PUT', '/api/assistant', { name: 'פורץ' }, u)).status, 403);
+  } finally { await ctx.close(); }
+});

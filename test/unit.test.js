@@ -413,3 +413,25 @@ test('avatar manifest matches the files the PC program downloads', () => {
   const saved = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'avatar', 'manifest.json'), 'utf8'));
   assert.deepEqual(saved, build(), 'run: node scripts/avatar-manifest.js');
 });
+
+test('chat assistant: named AI, returns reply + checked questions, honest about being AI', async () => {
+  const { createAssistant, system } = require('../lib/assistant');
+  let sent = null;
+  const fetchImpl = async (url, opts) => {
+    sent = JSON.parse(opts.body);
+    const out = { reply: 'הכנתי לך 2 שאלות!', chips: ['עוד 10'], questions: [
+      { question: 'כמה ספרים בתורה?', options: ['5', '4', '6', '7'], correct_index: 0 },
+      { question: 'שבורה', options: ['א'], correct_index: 0 },
+    ] };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }) };
+  };
+  const a = createAssistant({ env: { GEMINI_API_KEY: 'k' }, fetchImpl, log: { error() {} } });
+  const r = await a.chat({ messages: [{ role: 'bot', text: 'שלום' }, { role: 'user', text: 'תיצור שאלות על התורה' }], name: 'יוסי', userName: 'דניאל' });
+  assert.equal(r.reply, 'הכנתי לך 2 שאלות!');
+  assert.equal(r.questions.length, 1, 'broken question filtered');
+  assert.equal(r.questions[0].options[r.questions[0].correct], '5');
+  assert.deepEqual(r.chips, ['עוד 10']);
+  assert.equal(sent.contents[0].role, 'user', 'conversation starts with the user');
+  assert.match(system('יוסי', {}), /עוזר בינה מלאכותית \(לא בן אדם\)/);
+  await assert.rejects(a.chat({ messages: [{ role: 'bot', text: 'x' }], name: 'י' }), /אין הודעה/);
+});

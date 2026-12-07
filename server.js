@@ -8,6 +8,7 @@ const { createStore } = require('./lib/store');
 const { createAuth } = require('./lib/auth');
 const { generateQuestions, assistQuestion, AIError } = require('./lib/ai');
 const { createHostAI } = require('./lib/hostai');
+const { createAssistant } = require('./lib/assistant');
 const { parseQuestionsFile } = require('./lib/import');
 const { attachGame } = require('./lib/game');
 const { TEAM_THEMES, MAX_TEAMS } = require('./lib/validate');
@@ -46,6 +47,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
   const hostAI = createHostAI({ env, fetchImpl: fetchImpl || fetch, log });
+  const assistant = createAssistant({ env, fetchImpl: fetchImpl || fetch, log });
   const wrap = fn => (req, res) => Promise.resolve(fn(req, res)).catch(e => {
     log.error(e);
     res.status(500).json({ error: 'שגיאת שרת' });
@@ -184,6 +186,32 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   api.post('/robot/line', wrap(async (req, res) => {
     const b = req.body || {};
     res.json(await hostAI.line({ event: String(b.event || '').slice(0, 40), facts: b.facts, persona: b.persona, notes: b.notes }));
+  }));
+  // עוזר הצ'אט (AI עם שם) - השם והאווטאר נקבעים על ידי המנהל
+  const ASSIST_DEFAULT = { name: 'יוסי', avatar: '🧑🏻‍💼' };
+  const assistCfg = async () => ({ ...ASSIST_DEFAULT, ...((await store.getMeta('assistant').catch(() => null)) || {}), id: undefined });
+  const chatBusy = new Map();
+  api.get('/assistant', wrap(async (req, res) => { const c = await assistCfg(); res.json({ name: c.name, avatar: c.avatar }); }));
+  api.put('/assistant', auth.adminOnly, wrap(async (req, res) => {
+    const b = req.body || {};
+    const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!name) return res.status(400).json({ error: 'נא לכתוב שם' });
+    const avatar = String(b.avatar || ASSIST_DEFAULT.avatar).slice(0, 16);
+    await store.putMeta({ id: 'assistant', name, avatar });
+    res.json({ name, avatar });
+  }));
+  api.post('/assistant/chat', wrap(async (req, res) => {
+    const uid = req.user.id;
+    if ((chatBusy.get(uid) || 0) >= 2) return res.status(429).json({ error: 'רגע, אני עוד עונה על ההודעה הקודמת' });
+    chatBusy.set(uid, (chatBusy.get(uid) || 0) + 1);
+    try {
+      const b = req.body || {};
+      const c = await assistCfg();
+      res.json(await assistant.chat({ messages: b.messages, name: c.name, userName: req.user.name, quizTitle: String(b.quizTitle || '').slice(0, 80), questionCount: Number(b.questionCount) || 0 }));
+    } catch (e) {
+      if (e.status) return res.status(e.status).json({ error: e.message });
+      throw e;
+    } finally { chatBusy.set(uid, chatBusy.get(uid) - 1); }
   }));
   api.post('/ai/assist', wrap(async (req, res) => {
     if (aiBusy >= 6) return res.status(429).json({ error: 'יש כבר יצירה בתהליך, נסה שוב בעוד רגע' });

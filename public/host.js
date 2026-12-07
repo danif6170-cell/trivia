@@ -67,6 +67,7 @@ function renderThemePicker() {
 }
 function show(v) {
   view = v;
+  if (typeof Chat !== 'undefined') Chat.sync(v);
   if (typeof Robot !== 'undefined') Robot.show(v);
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   syncMusic(v);
@@ -1555,10 +1556,15 @@ function openLobby(title, code, players) {
   applyBrand(lastBrand);
   $('lobby-title').textContent = title;
   $('lobby-code').textContent = code;
+  $('lobby-code-web').textContent = code;
   $('join-url').textContent = location.host + '/play';
   $('lobby-qr').src = '/api/qr?code=' + code;
-  $('phone-join').classList.toggle('hidden', !status.phone);
-  if (status.phone) $('phone-join').textContent = '📞 בלי סמארטפון? חייגו ' + status.phone + ' והקישו את הקוד';
+  // יש קו טלפון: המספר והקוד גדולים במרכז, הכניסה מהסמארטפון בקטן בצד
+  const phoneFirst = !!status.phone;
+  $('call-main').classList.toggle('hidden', !phoneFirst);
+  $('lobby-grid').classList.toggle('phone-first', phoneFirst);
+  if (phoneFirst) $('call-number').textContent = String(status.phone).replace(/^(\d{3})(\d{7})$/, '$1-$2');
+  $('web-join').querySelector('.web-lead').textContent = phoneFirst ? 'או מסמארטפון:' : 'היכנסו מהטלפון לכתובת:';
   lobbyKnown = null; joinQueue = [];
   renderPlayers(players);
   show('v-lobby');
@@ -2077,3 +2083,102 @@ document.addEventListener('keydown', e => {
 });
 
 boot();
+
+
+// ---------- עוזר הצ'אט: בינה מלאכותית עם שם, יוצר שאלות ועוזר להשתמש במערכת ----------
+const Chat = (() => {
+  let cfg = { name: 'יוסי', avatar: '🧑🏻‍💼' }, msgs = [], busy = false, loaded = false;
+  const key = () => 'assistant-chat-' + ((status.user && status.user.id) || 'x');
+  const save = () => { try { localStorage.setItem(key(), JSON.stringify(msgs.slice(-40))); } catch { /* מלא */ } };
+  function load() {
+    try { msgs = JSON.parse(localStorage.getItem(key()) || '[]'); } catch { msgs = []; }
+    if (!msgs.length) msgs.push({ role: 'bot', text: 'שלום' + (status.user && status.user.name ? ' ' + status.user.name : '') + '! אני ' + cfg.name + ', העוזר החכם של האתר 🙂\nאפשר לבקש ממני שאלות לחידון, או לשאול איך עושים משהו במערכת.', chips: ['תיצור לי שאלות', 'איך מתחברים מטלפון כשר?', 'איך מתחילים משחק?'] });
+  }
+  async function init() {
+    try { cfg = await api('GET', '/api/assistant'); } catch { /* ברירת מחדל */ }
+    $('chat-name').textContent = cfg.name; $('chat-fab-name').textContent = cfg.name;
+    $('chat-av').textContent = cfg.avatar; $('chat-fab-av').textContent = cfg.avatar;
+    $('chat-menu').classList.toggle('hidden', !(status.user && status.user.role === 'admin'));
+    load(); loaded = true; render();
+  }
+  function sync(v) {
+    const ok = ADMIN_VIEWS.includes(v) && status.user;
+    $('chat-fab').classList.toggle('hidden', !ok || !$('chat').classList.contains('hidden'));
+    if (!ok) $('chat').classList.add('hidden');
+    if (ok && !loaded) init();
+  }
+  function open(on) {
+    $('chat').classList.toggle('hidden', !on);
+    $('chat-fab').classList.toggle('hidden', on);
+    if (on) { render(); setTimeout(() => $('chat-in').focus(), 50); }
+  }
+  function bubble(m, i) {
+    const row = el('div', 'chat-row ' + m.role);
+    if (m.role === 'bot') row.appendChild(el('span', 'chat-av', cfg.avatar));
+    const b = el('div', 'chat-bubble');
+    if (m.role === 'bot' && i > 0 && !m.err) b.appendChild(el('div', 'chat-from', cfg.name));
+    b.appendChild(el('div', 'chat-text' + (m.err ? ' err' : ''), m.text));
+    if (m.questions && m.questions.length) b.appendChild(questionsBox(m));
+    row.appendChild(b);
+    return row;
+  }
+  function questionsBox(m) {
+    const box = el('div', 'chat-qs');
+    if (m.added) { box.appendChild(el('div', 'chat-added', '✓ נוספו ' + m.added + ' שאלות לחידון')); return box; }
+    m.pick = m.pick || m.questions.map(() => true);
+    const btn = el('button', 'chat-add'); btn.type = 'button';
+    const upd = () => { const n = m.pick.filter(Boolean).length; btn.textContent = '➕ הוספה לחידון (' + n + ')'; btn.disabled = !n; };
+    m.questions.forEach((q, i) => {
+      const lab = el('label', 'chat-q');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = m.pick[i];
+      cb.onchange = () => { m.pick[i] = cb.checked; upd(); };
+      const t = el('div'); t.appendChild(el('b', '', (i + 1) + '. ' + q.text));
+      t.appendChild(el('small', '', '✓ ' + q.options[q.correct] + ' · ' + q.options.filter((o, k) => k !== q.correct && o).join(' · ')));
+      lab.append(cb, t); box.appendChild(lab);
+    });
+    btn.onclick = () => {
+      const chosen = m.questions.filter((q, i) => m.pick[i]);
+      if (!quiz) { toast('קודם פתחו חידון בעורך'); return; }
+      if (quiz.questions.length === 1 && !quiz.questions[0].text.trim()) quiz.questions = [];
+      quiz.questions.push(...chosen.map(q => ({ ...q })));
+      m.added = chosen.length; save(); markDirty();
+      if (view === 'v-edit') renderQuestions(); else show('v-edit');
+      toast('נוספו ' + chosen.length + ' שאלות לחידון');
+      render();
+    };
+    upd(); box.appendChild(btn);
+    return box;
+  }
+  function render() {
+    const box = $('chat-msgs'); box.innerHTML = '';
+    msgs.forEach((m, i) => box.appendChild(bubble(m, i)));
+    if (busy) { const r = el('div', 'chat-row bot'); r.append(el('span', 'chat-av', cfg.avatar)); const b = el('div', 'chat-bubble'); b.appendChild(el('div', 'chat-typing', '')); b.firstChild.innerHTML = '<i></i><i></i><i></i>'; r.appendChild(b); box.appendChild(r); }
+    const last = msgs[msgs.length - 1], chips = $('chat-chips'); chips.innerHTML = '';
+    if (!busy && last && last.role === 'bot' && last.chips) last.chips.forEach(c => { const b = el('button', 'chat-chip', c); b.type = 'button'; b.onclick = () => send(c); chips.appendChild(b); });
+    box.scrollTop = box.scrollHeight;
+  }
+  async function send(text) {
+    text = String(text || '').trim(); if (!text || busy) return;
+    msgs.push({ role: 'user', text }); busy = true; render(); save();
+    try {
+      const r = await api('POST', '/api/assistant/chat', {
+        messages: msgs.filter(m => !m.err).map(m => ({ role: m.role, text: m.text + (m.questions && m.questions.length ? '\n[הוצגו ' + m.questions.length + ' שאלות: ' + m.questions.map(q => q.text).join(' | ').slice(0, 1500) + ']' : '') })),
+        quizTitle: quiz ? quiz.title : '', questionCount: quiz ? quiz.questions.length : 0,
+      });
+      msgs.push({ role: 'bot', text: r.reply, questions: r.questions, chips: r.chips });
+    } catch (e) { msgs.push({ role: 'bot', text: e.message, err: true }); }
+    busy = false; save(); render();
+  }
+  $('chat-fab').onclick = () => open(true);
+  $('chat-close').onclick = () => open(false);
+  $('chat-form').onsubmit = e => { e.preventDefault(); const t = $('chat-in').value; $('chat-in').value = ''; $('chat-in').style.height = ''; send(t); };
+  $('chat-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chat-form').requestSubmit(); } });
+  $('chat-in').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; });
+  $('chat-menu').onclick = async () => {
+    const act = prompt('שם העוזר (מה שהמשתמשים רואים).\\nכדי לנקות את השיחה כתבו: ניקוי', cfg.name);
+    if (act === null) return;
+    if (act.trim() === 'ניקוי') { msgs = []; load(); save(); render(); return; }
+    try { cfg = await api('PUT', '/api/assistant', { name: act, avatar: cfg.avatar }); $('chat-name').textContent = cfg.name; $('chat-fab-name').textContent = cfg.name; toast('השם עודכן: ' + cfg.name); } catch (e) { toast(e.message); }
+  };
+  return { sync, open };
+})();
