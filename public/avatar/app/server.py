@@ -29,7 +29,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 PORT = int(os.environ.get('TRIVIA_AVATAR_PORT', '7861'))
 ALLOWED_ORIGINS = ('https://trivia-efe0.onrender.com',)
 TTS_REPO = 'notmax123/BlueV3-onnx'
@@ -69,8 +69,20 @@ def sh(cmd, timeout=600, cwd=None):
 
 
 def duration(path):
-    out = sh([tool('ffprobe'), '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path], 60)
-    return float(out.strip() or 0)
+    """Length in seconds. Browser recordings (webm) often have no length in the header ("N/A"),
+    so then the file is read through once and the last time stamp is taken."""
+    try:
+        out = sh([tool('ffprobe'), '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path], 60)
+        return float(out.strip())
+    except (ValueError, RuntimeError):
+        pass
+    r = subprocess.run([tool('ffmpeg'), '-v', 'info', '-nostats', '-i', path, '-f', 'null', '-'], capture_output=True, text=True,
+                       timeout=600, creationflags=NOWIN, encoding='utf-8', errors='replace')
+    times = re.findall(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)', r.stderr or '')
+    if not times:
+        raise RuntimeError('לא הצלחתי לקרוא את אורך הסרטון')
+    h, m, sec = times[-1]
+    return int(h) * 3600 + int(m) * 60 + float(sec)
 
 
 # ---------------- profiles (one per person; each person agreed to be recorded) ----------------
