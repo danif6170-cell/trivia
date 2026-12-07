@@ -68,6 +68,24 @@ def sh(cmd, timeout=600, cwd=None):
     return r.stdout
 
 
+def run_live(cmd, cwd=None, timeout=3600):
+    """Runs a program and shows its output in this window (downloads, progress); keeps the end for error messages."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NOWIN,
+                         text=True, encoding='utf-8', errors='replace', bufsize=1)
+    tail = []
+    t0 = time.time()
+    for line in p.stdout:
+        line = line.rstrip()
+        if line:
+            print('   ' + line[:200], flush=True)
+            tail = (tail + [line])[-6:]
+        if time.time() - t0 > timeout:
+            p.kill()
+            raise RuntimeError('timeout')
+    if p.wait() != 0:
+        raise RuntimeError(' | '.join(tail) or 'exit %d' % p.returncode)
+
+
 def duration(path):
     """Length in seconds. Browser recordings (webm) often have no length in the header ("N/A"),
     so then the file is read through once and the last time stamp is taken."""
@@ -282,13 +300,14 @@ def make_clip(key, text, profile):
             '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '17', '-pix_fmt', 'yuv420p', seg], 300)
         # 3. lip sync with FaceFusion (mouth follows the new voice)
         out = os.path.join(work, 'out.mp4')
-        sh([S['ff_python'], os.path.join(S['ff_src'], 'facefusion.py'), 'headless-run',
+        log('Voice ready (%.1fs). Moving the lips... (the first time FaceFusion downloads its models)' % (t1 - t0))
+        run_live([S['ff_python'], os.path.join(S['ff_src'], 'facefusion.py'), 'headless-run',
             '--processors', 'lip_syncer', '--lip-syncer-model', LIP_MODEL,
             '-s', wav, '-t', seg, '-o', out,
             '--execution-providers', detect_provider(),
             '--face-selector-mode', 'one',
             '--output-video-encoder', 'libx264', '--output-video-quality', '85',
-            '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'error'], 900, cwd=S['ff_src'])
+            '--temp-path', os.path.join(work, 'tmp'), '--log-level', 'info'], cwd=S['ff_src'])
         if not os.path.exists(out):
             raise RuntimeError('FaceFusion did not create a video (is the face clearly visible?)')
         # 4. web friendly (starts playing before fully loaded)
