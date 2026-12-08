@@ -615,23 +615,13 @@ function questionCard(q, qi, number) {
   const meta = [];
   if (q.type === 'number') meta.push('תשובה: ' + q.answerNum);
   else if (q.type === 'tf') meta.push(q.correct === 0 ? '✔ נכון' : '✘ לא נכון');
-  else if (q.type !== 'slide' && !nOpts) meta.push('אין תשובות');
+  else if (q.type !== 'slide') meta.push(nOpts + ' תשובות');
   if (q.note) meta.push('📝');
   meta.push(q.time + ' שנ׳');
   if (q.double) meta.push('⭐');
   if (q.image) meta.push('🖼️');
   if (q.video) meta.push('🎬');
   sum.append(el('span', 'q-sum-meta', meta.join(' · ')));
-  // כל התשובות גלויות גם בשורה המקוצרת: רואים את כל החידון בדף אחד
-  if (q.type === 'quiz' || q.type === 'poll') {
-    const ans = el('span', 'q-sum-ans');
-    q.options.forEach((o, i) => {
-      if (!o.trim()) return;
-      const ok = q.type === 'quiz' && i === q.correct;
-      ans.appendChild(el('span', 'q-chip o' + i + (ok ? ' right' : ''), (ok ? '✓ ' : '') + o));
-    });
-    sum.appendChild(ans);
-  }
   title.after(sum);
   const handle = el('span', 'drag-handle', '⠿'); handle.title = 'גרירה לשינוי מיקום';
   head.prepend(handle);
