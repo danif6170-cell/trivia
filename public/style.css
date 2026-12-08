@@ -1044,3 +1044,8 @@ body.previewing > .wrap:not(.theme-preview), body.previewing .chat-fab, body.pre
 .theme-card { position: relative; }
 .theme-eye { position: absolute; top: 4px; left: 6px; font-size: .95rem; background: #fff; border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.2); cursor: pointer; }
 .theme-eye:hover { transform: scale(1.15); }
+
+/* רווח נדיב בין שורות התשובות (שתיים למעלה, שתיים למטה) */
+.game-view .opts, body.themed .game-view .opts { row-gap: clamp(24px, 5vh, 46px); column-gap: clamp(18px, 2.4vw, 34px); }
+.game-view .opts.many, body.themed .game-view .opts.many { row-gap: clamp(16px, 3vh, 30px); }
+.phone .opts, body.themed .phone .opts { row-gap: 16px; }
