@@ -6,6 +6,23 @@ const Music = (() => {
   let ctx = null, master = null, out = null, noise = null;
   let timer = null, mode = null, style = 'pop', step = 0, nextTime = 0, intensity = 0;
   let volume = 0.5, muted = false;
+  // מוזיקה משלי: קובץ לכל מצב (לובי / זמן שאלה / חשיפה / סיום). כשיש קובץ - הוא מתנגן במקום המוזיקה הממוחשבת
+  let custom = {}, audio = null, audioMode = null;
+  function stopAudio(fade) {
+    if (!audio) return;
+    const a = audio; audio = null; audioMode = null;
+    if (!fade) { a.pause(); return; }
+    const v0 = a.volume; let k = 0;
+    const t = setInterval(() => { k++; a.volume = Math.max(0, v0 * (1 - k / 8)); if (k >= 8) { clearInterval(t); a.pause(); } }, 40);
+  }
+  function playAudio(m) {
+    if (audioMode === m && audio) return;
+    stopAudio(true);
+    const a = new Audio(custom[m]);
+    a.loop = true; a.volume = muted ? 0 : Math.min(1, volume * 0.9);
+    a.play().catch(() => {});
+    audio = a; audioMode = m;
+  }
   try { volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem('trivia-music-vol') ?? '0.5'))); muted = localStorage.getItem('trivia-music-muted') === '1'; } catch {}
 
   const STYLES = {
@@ -121,6 +138,12 @@ const Music = (() => {
     get style() { return style; },
     // מעבר בין מצבים עם דעיכה קצרה
     play(m) {
+      if (custom[m] && style !== 'off') {   // קובץ משלי למצב הזה
+        if (mode) { const was = mode; mode = null; if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); void was; }
+        playAudio(m);
+        return;
+      }
+      stopAudio(true);
       if (style === 'off' || !PROG[m]) { this.stop(); return; }
       if (m === mode) return;
       if (!ensure()) return;
@@ -135,15 +158,18 @@ const Music = (() => {
       }, mode ? 220 : 0);
     },
     stop() {
+      stopAudio(true);
       mode = null;
       if (timer) { clearInterval(timer); timer = null; }
       if (master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); }
     },
     // 0..1 - כמה מהזמן לשאלה כבר עבר (המתח עולה)
     intensity(k) { intensity = Math.max(0, Math.min(1, k || 0)); },
-    setVolume(v) { volume = Math.max(0, Math.min(1, v)); try { localStorage.setItem('trivia-music-vol', String(volume)); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); },
+    setVolume(v) { volume = Math.max(0, Math.min(1, v)); try { localStorage.setItem('trivia-music-vol', String(volume)); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); if (audio) audio.volume = muted ? 0 : volume * 0.9; },
+    // קבצי מוזיקה משלי: { lobby, question, reveal, end } (כתובות)
+    setCustom(files) { custom = Object.assign({}, files || {}); if (custom.reveal && !custom.pause) custom.pause = custom.reveal; },
     get volume() { return volume; },
-    toggleMute() { muted = !muted; try { localStorage.setItem('trivia-music-muted', muted ? '1' : '0'); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); return muted; },
+    toggleMute() { muted = !muted; try { localStorage.setItem('trivia-music-muted', muted ? '1' : '0'); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); if (audio) audio.volume = muted ? 0 : volume * 0.9; return muted; },
     get muted() { return muted; },
     // סיום השאלה: מכה דרמטית (מצילה + אקורד), כמו בתוכניות טלוויזיה
     sting() {
@@ -156,7 +182,7 @@ const Music = (() => {
       [48, 55, 60, 64, 67].forEach(n => osc(t, hz(n), 1.4, 'sawtooth', 0.06, 2400));
     },
     // הנמכת המוזיקה בזמן שהמנחה הרובוט מדבר
-    duck(on) { if (master && mode) master.gain.setTargetAtTime(on ? level() * 0.3 : level(), ctx.currentTime, 0.15); },
+    duck(on) { if (master && mode) master.gain.setTargetAtTime(on ? level() * 0.3 : level(), ctx.currentTime, 0.15); if (audio && !muted) audio.volume = (on ? 0.3 : 1) * volume * 0.9; },
     get mode() { return mode; },
     unlock() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); },
   };

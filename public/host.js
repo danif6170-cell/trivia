@@ -15,6 +15,7 @@ function syncMusic(v) {
   if (!inGame) { if (!musicPreview) Music.stop(); return; }
   clearTimeout(musicPreview); musicPreview = null;
   Music.setStyle(gameSettings.music || 'pop');
+  Music.setCustom(gameSettings.musicFiles || {});
   const paused = !$('pause-overlay').classList.contains('hidden');
   Music.play(paused ? 'pause' : MUSIC_FOR[v]);
 }
@@ -48,6 +49,12 @@ const THEMES = [
   ['arcade', 'ארקייד ניאון', ['#170833', '#ff3cac', '#00e5ff', '#ffb800', '#c6ff00']],
   ['stickers', 'מדבקות קיץ', ['#ffd93d', '#ff5a5f', '#3d7bff', '#ff8a00', '#2ec27e']],
   ['show', 'אולפן שעשועון', ['#7a0d1c', '#e01b38', '#1f6feb', '#e0a100', '#2fbf5b']],
+  ['sunny', '☀️ שמש', ['#ffb347', '#ff5e62', '#00b4d8', '#ffd60a', '#38b000']],
+  ['ocean', '🌊 ים', ['#48cae4', '#ff6b6b', '#4361ee', '#ffd166', '#06d6a0']],
+  ['pastel', '🌸 פסטל', ['#f3e8ff', '#ff8fab', '#8ecae6', '#ffd670', '#95d5b2']],
+  ['rainbow', '🌈 קשת', ['#ff9a9e', '#ef476f', '#118ab2', '#ffd166', '#06d6a0']],
+  ['glass', '💎 זכוכית', ['#a1c4fd', '#f72585', '#4361ee', '#f8961e', '#2a9d8f']],
+  ['lights', '✨ אורות במה', ['#fff4d6', '#e63946', '#3a86ff', '#fb8500', '#2a9d8f']],
 ];
 function applyTheme(name) {
   document.body.classList.remove('themed', ...THEMES.map(t => 'theme-' + t[0]));
@@ -65,8 +72,31 @@ function renderThemePicker() {
     box.appendChild(b);
   }
 }
+// ---------- כל המסך נכנס בלי גלילה ----------
+// כשהתוכן (שאלה ארוכה, תמונה, 8 תשובות, טבלה) גבוה מהמסך - המסך כולו מוקטן בדיוק כדי שייכנס
+const FIT_VIEWS = ['v-lobby', 'v-q', 'v-rev', 'v-slide', 'v-end'];
+let fitRaf = 0;
+function fitScreen() {
+  cancelAnimationFrame(fitRaf);
+  fitRaf = requestAnimationFrame(() => {
+    for (const id of FIT_VIEWS) { const e = $(id); if (e && id !== view) e.style.zoom = ''; }
+    const elv = $(view);
+    if (!elv || !FIT_VIEWS.includes(view)) return;
+    elv.style.zoom = '';
+    const top = elv.getBoundingClientRect().top + window.scrollY;
+    const need = top + elv.scrollHeight + 16;
+    const avail = window.innerHeight;
+    if (need > avail) elv.style.zoom = String(Math.max(0.5, (avail - top) / (need - top)).toFixed(3));
+    window.scrollTo(0, 0);
+  });
+}
+window.addEventListener('resize', fitScreen);
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => fitScreen()); setTimeout(() => FIT_VIEWS.forEach(id => $(id) && ro.observe($(id))), 0); }
+document.addEventListener('load', e => { if (e.target.tagName === 'IMG' || e.target.tagName === 'VIDEO') fitScreen(); }, true);
+
 function show(v) {
   view = v;
+  setTimeout(fitScreen, 30);
   document.body.classList.toggle('in-editor', v === 'v-edit');
   if (typeof Chat !== 'undefined') Chat.sync(v);
   if (typeof Robot !== 'undefined') Robot.show(v);
@@ -256,6 +286,7 @@ function renderSettings() {
   $('show-score').checked = quiz.showScore === true;
   $('opt-stagger').value = String(quiz.optStagger === undefined ? 1 : quiz.optStagger);
   $('music-style').value = quiz.music || 'pop';
+  renderMyMusic();
   renderRobotSettings();
   renderThemePicker();
   $('teams').value = String(quiz.teams || 0);
@@ -282,7 +313,7 @@ async function flushSave() {
   setSaveState('saving');
   const snapshot = {
     title: quiz.title, autoAdvance: quiz.autoAdvance || 0, shuffle: !!quiz.shuffle, fixedCode: quiz.fixedCode || '', color: quiz.color || '', logo: quiz.logo || '',
-    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', showScore: quiz.showScore === true, optStagger: quiz.optStagger === undefined ? 1 : Number(quiz.optStagger), theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
+    scoring: quiz.scoring || 'speed', revealWhen: quiz.revealWhen === 'all' ? 'all' : 'time', topEvery: Number(quiz.topEvery) || 0, topCount: Number(quiz.topCount) || 10, rankBy: quiz.rankBy === 'score' ? 'score' : 'correct', showScore: quiz.showScore === true, optStagger: quiz.optStagger === undefined ? 1 : Number(quiz.optStagger), musicFiles: quiz.musicFiles || {}, theme: quiz.theme || 'modern', music: quiz.music || 'pop', robot: !!quiz.robot, robotVoice: quiz.robotVoice === false ? 'off' : (quiz.robotVoice || 'ai'), robotVoiceName: quiz.robotVoiceName || 'Achird', robotPersona: quiz.robotPersona || 'friendly', robotAI: quiz.robotAI !== false, robotNotes: quiz.robotNotes || '', teams: Number(quiz.teams) || 0, teamList: quiz.teams ? teamListOf(quiz) : (quiz.teamList || []), streak: !!quiz.streak, elimination: !!quiz.elimination, sounds: !!quiz.sounds,
     questions: quiz.questions,
   };
   const id = quiz.id;
@@ -613,8 +644,10 @@ function move(i, d) {
 
 // ---------- העלאת קבצים: לענן (Cloudinary) או תמונה מכווצת בתוך החידון ----------
 async function uploadFile(file, onProgress) {
-  const isVideo = file.type.startsWith('video/');
-  if (!isVideo && !file.type.startsWith('image/')) throw new Error('אפשר להעלות רק תמונות או סרטונים');
+  const isAudio = file.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name);
+  const isVideo = file.type.startsWith('video/') || isAudio;
+  if (!isVideo && !file.type.startsWith('image/')) throw new Error('אפשר להעלות רק תמונות, סרטונים או קבצי שמע');
+  if (isAudio && !status.cloud) throw new Error('להעלאת מוזיקה צריך אחסון בענן (Cloudinary)');
   if (!status.cloud) {
     if (isVideo) throw new Error('להעלאת סרטונים צריך להגדיר אחסון בענן (CLOUDINARY_URL). בינתיים אפשר להדביק קישור YouTube.');
     return { url: await compressImage(file) };
@@ -634,7 +667,7 @@ async function uploadFile(file, onProgress) {
     x.send(fd);
   });
   return api('POST', '/api/media', {
-    url: res.secure_url, publicId: res.public_id, type: res.resource_type === 'video' ? 'video' : 'image',
+    url: res.secure_url, publicId: res.public_id, type: isAudio || res.is_audio ? 'audio' : res.resource_type === 'video' ? 'video' : 'image',
     name: file.name, bytes: res.bytes, width: res.width, height: res.height, duration: res.duration,
   });
 }
@@ -684,6 +717,49 @@ $('scoring').onchange = e => { quiz.scoring = e.target.value; markDirty(); };
 $('reveal-when').onchange = e => { quiz.revealWhen = e.target.value; markDirty(); };
 $('top-every').onchange = e => { quiz.topEvery = Number(e.target.value); markDirty(); };
 $('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
+// ---- מוזיקה משלי ----
+const MY_MUSIC = [['lobby', '🎉 לובי (עד שמתחילים)'], ['question', '⏳ זמן השאלה (מתח)'], ['reveal', '✅ אחרי התשובה / המתנה'], ['end', '🏆 סיום וחלוקת פרסים']];
+let myMusicAudio = null;
+function renderMyMusic() {
+  const box = $('my-music'); if (!box) return; box.innerHTML = '';
+  quiz.musicFiles = quiz.musicFiles || {};
+  for (const [slot, label] of MY_MUSIC) {
+    const row = el('div', 'mm-row');
+    row.appendChild(el('span', 'mm-label', label));
+    const url = quiz.musicFiles[slot];
+    const name = el('span', 'mm-name', url ? '🎵 ' + decodeURIComponent(url.split('/').pop()).replace(/\.[a-z0-9]+$/i, '').slice(0, 40) : 'מוזיקה של המערכת');
+    if (!url) name.classList.add('muted');
+    row.appendChild(name);
+    const up = el('button', 'small secondary', url ? '🔄 החלפה' : '⬆️ העלאה'); up.type = 'button';
+    up.onclick = () => {
+      const f = el('input'); f.type = 'file'; f.accept = 'audio/*,.mp3,.m4a,.wav,.ogg';
+      f.onchange = async () => {
+        const file = f.files[0]; if (!file) return;
+        up.disabled = true; up.textContent = 'מעלה... 0%';
+        try {
+          const m = await uploadFile(file, p => { up.textContent = 'מעלה... ' + Math.round(p * 100) + '%'; });
+          quiz.musicFiles[slot] = m.url; markDirty(); toast('המוזיקה נשמרה: ' + label);
+        } catch (e) { toast(e.message, 6000); }
+        renderMyMusic();
+      };
+      f.click();
+    };
+    row.appendChild(up);
+    if (url) {
+      const pl = el('button', 'small secondary', '▶'); pl.type = 'button'; pl.title = 'השמעה';
+      pl.onclick = () => {
+        if (myMusicAudio && !myMusicAudio.paused) { myMusicAudio.pause(); pl.textContent = '▶'; return; }
+        if (myMusicAudio) myMusicAudio.pause();
+        myMusicAudio = new Audio(url); myMusicAudio.play().catch(() => {}); pl.textContent = '⏸';
+        setTimeout(() => { if (myMusicAudio) myMusicAudio.pause(); pl.textContent = '▶'; }, 20000);
+      };
+      const rm = el('button', 'small danger', '✕'); rm.type = 'button'; rm.title = 'חזרה למוזיקה של המערכת';
+      rm.onclick = () => { delete quiz.musicFiles[slot]; markDirty(); renderMyMusic(); };
+      row.append(pl, rm);
+    }
+    box.appendChild(row);
+  }
+}
 // ---------- הגדרות המנחה הרובוט ----------
 function renderRobotSettings() {
   $('robot-on').checked = !!quiz.robot;
@@ -1038,9 +1114,10 @@ async function loadMedia() {
 }
 function mediaTile(m, action, actionLabel) {
   const t = el('div', 'media-tile');
-  if (m.type === 'video') { const v = el('video'); v.src = m.url; v.muted = true; v.preload = 'metadata'; t.appendChild(v); }
+  if (m.type === 'audio') { const a = el('audio'); a.src = m.url; a.controls = true; a.preload = 'none'; t.appendChild(el('div', 'media-audio', '🎵')); t.appendChild(a); }
+  else if (m.type === 'video') { const v = el('video'); v.src = m.url; v.muted = true; v.preload = 'metadata'; t.appendChild(v); }
   else { const i = el('img'); i.src = m.url; i.alt = m.name || ''; i.loading = 'lazy'; t.appendChild(i); }
-  t.appendChild(el('div', 'media-name', (m.type === 'video' ? '🎬 ' : '🖼️ ') + (m.name || '') + (m.bytes ? ' · ' + fmtSize(m.bytes) : '')));
+  t.appendChild(el('div', 'media-name', (m.type === 'audio' ? '🎵 ' : m.type === 'video' ? '🎬 ' : '🖼️ ') + (m.name || '') + (m.bytes ? ' · ' + fmtSize(m.bytes) : '')));
   const b = el('button', actionLabel === 'מחיקה' ? 'danger small' : 'small', actionLabel); b.type = 'button'; b.onclick = action;
   t.appendChild(b);
   return t;

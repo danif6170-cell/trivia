@@ -944,3 +944,88 @@ kbd { display: inline-block; min-width: 26px; text-align: center; padding: 2px 7
 .side-toggle { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 55; padding: 12px 14px 12px 16px !important; max-width: 110px; line-height: 1.25; white-space: normal; text-align: center; min-height: 0; border-radius: 14px 0 0 14px !important; background: linear-gradient(180deg, #7c3aed, #db2777) !important; color: #fff !important; font-weight: 800; font-size: .95rem; box-shadow: -4px 6px 18px rgba(0,0,0,.3) !important; letter-spacing: 1px; }
 .side-toggle:hover { padding-left: 22px !important; }
 body:not(.in-editor) .side-toggle { display: none; }
+
+/* =====================================================================
+   ערכות מוארות: שמש, ים, פסטל, קשת, זכוכית, אורות במה
+   רקע בהיר וצבעוני, לוחות לבנים עם צל רך, טקסט כהה וברור
+   ===================================================================== */
+body.theme-sunny, body.theme-ocean, body.theme-pastel, body.theme-rainbow, body.theme-glass, body.theme-lights {
+  --t-ink: #1e1b4b; --t-panel: #ffffff; --t-line: 0 solid transparent; --t-shadow: 0 16px 40px -14px rgba(30,27,75,.35);
+  --t-oi0: #fff; --t-oi1: #fff; --t-oi2: #1e1b4b; --t-oi3: #fff; --t-font: 'Rubik', sans-serif; --t-radius: 24px;
+}
+body.theme-sunny {
+  --t-bg: linear-gradient(135deg, #ffe259 0%, #ffa751 45%, #ff7e5f 100%);
+  --t-o0: #ff3d68; --t-o1: #0096c7; --t-o2: #ffd60a; --t-o3: #2fbf71; --t-accent: #ffffff; --t-accent-ink: #e85d04;
+  --t-b1: rgba(255,255,255,.55); --t-b2: rgba(255,214,10,.7); --t-b3: rgba(255,255,255,.4);
+}
+body.theme-ocean {
+  --t-bg: linear-gradient(160deg, #caf0f8 0%, #48cae4 45%, #0096c7 100%);
+  --t-o0: #ff6b6b; --t-o1: #4361ee; --t-o2: #ffd166; --t-o3: #06d6a0; --t-accent: #ffd166; --t-accent-ink: #023e8a;
+  --t-b1: rgba(255,255,255,.5); --t-b2: rgba(144,224,239,.8); --t-b3: rgba(255,255,255,.35);
+}
+body.theme-pastel {
+  --t-bg: linear-gradient(135deg, #fdf2ff 0%, #e0f2fe 50%, #fef9c3 100%);
+  --t-o0: #ff8fab; --t-o1: #7bb8e8; --t-o2: #ffd670; --t-o3: #7cc6a0; --t-oi1: #fff; --t-accent: #c8b6ff; --t-accent-ink: #3c096c;
+  --t-b1: #ffc8dd; --t-b2: #bde0fe; --t-b3: #caffbf; --t-radius: 30px;
+}
+body.theme-rainbow {
+  --t-bg: linear-gradient(120deg, #ff9a9e, #fecfef, #a1c4fd, #c2e9fb, #d4fc79, #ffecd2, #ff9a9e);
+  --t-o0: #ef476f; --t-o1: #118ab2; --t-o2: #ffd166; --t-o3: #06d6a0; --t-accent: #ffffff; --t-accent-ink: #ef476f;
+  --t-b1: rgba(255,255,255,.45); --t-b2: rgba(255,255,255,.3); --t-b3: rgba(255,255,255,.45);
+}
+body.theme-glass {
+  --t-bg: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 40%, #fbc2eb 100%);
+  --t-panel: rgba(255,255,255,.55); --t-line: 2px solid rgba(255,255,255,.85);
+  --t-o0: #f72585; --t-o1: #4361ee; --t-o2: #f8961e; --t-o3: #2a9d8f; --t-oi2: #fff; --t-accent: rgba(255,255,255,.8); --t-accent-ink: #3a0ca3;
+  --t-b1: #fbc2eb; --t-b2: #a6c1ee; --t-b3: #ffffff;
+}
+body.theme-lights {
+  --t-bg: radial-gradient(ellipse at 50% -10%, #ffffff 0%, #fff4d6 35%, #ffd6a5 70%, #ffadad 100%);
+  --t-o0: #e63946; --t-o1: #3a86ff; --t-o2: #fb8500; --t-o3: #2a9d8f; --t-oi2: #fff; --t-accent: #ffbe0b; --t-accent-ink: #1e1b4b;
+  --t-b1: rgba(255,190,11,.45); --t-b2: rgba(58,134,255,.3); --t-b3: rgba(230,57,70,.3);
+}
+/* רקעים זזים */
+body.theme-rainbow .aurora { background-size: 400% 400% !important; animation: rainbowMove 18s ease infinite; }
+@keyframes rainbowMove { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+body.theme-sunny .aurora i, body.theme-ocean .aurora i, body.theme-rainbow .aurora i, body.theme-glass .aurora i, body.theme-pastel .aurora i, body.theme-lights .aurora i { filter: blur(40px); animation: floatBlob 16s ease-in-out infinite alternate; }
+@keyframes floatBlob { from { transform: translate(0, 0) scale(1); } to { transform: translate(4vw, 3vh) scale(1.15); } }
+body.theme-sunny .aurora::before { content: ''; position: absolute; top: -30vmax; right: -30vmax; width: 70vmax; height: 70vmax; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255,255,255,.22) 0 10deg, transparent 10deg 20deg); animation: spin 60s linear infinite; }
+body.theme-ocean .aurora::before { content: ''; position: absolute; inset: auto 0 0 0; height: 30vh; opacity: .55;
+  background: radial-gradient(60px 22px at 50% 0, transparent 70%, rgba(255,255,255,.6) 72%) 0 0 / 120px 40px repeat-x, linear-gradient(transparent 30%, rgba(255,255,255,.35)); animation: waves 8s linear infinite; }
+@keyframes waves { to { background-position: 120px 0, 0 0; } }
+body.theme-lights .aurora::before, body.theme-lights .aurora::after { content: ''; position: absolute; top: -10vh; width: 40vw; height: 130vh; transform-origin: 50% 0;
+  background: linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,0) 85%); filter: blur(6px); animation: beam 7s ease-in-out infinite alternate; }
+body.theme-lights .aurora::before { left: 5vw; --r0: -24deg; --r1: 10deg; }
+body.theme-lights .aurora::after { right: 5vw; --r0: 24deg; --r1: -10deg; animation-delay: -3.5s; }
+@keyframes beam { from { transform: rotate(var(--r0)); } to { transform: rotate(var(--r1)); } }
+body.theme-pastel .aurora { background-image: radial-gradient(rgba(124,58,237,.12) 2px, transparent 2px), var(--t-bg) !important; background-size: 34px 34px, cover !important; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* פרטים לכל ערכה */
+body.theme-glass .q-text, body.theme-glass .topbar, body.theme-glass .code-box, body.theme-glass .board li, body.theme-glass .chip, body.theme-glass .phone-join, body.theme-glass .auto-box { backdrop-filter: blur(14px) saturate(1.4); }
+body.theme-glass .opt { border: 2px solid rgba(255,255,255,.75); }
+body.theme-lights .q-text { box-shadow: 0 0 0 4px #ffbe0b, 0 18px 50px -14px rgba(230,57,70,.5); }
+body.theme-lights .timer { box-shadow: 0 0 30px #ffbe0b; }
+body.theme-pastel .opt { box-shadow: 0 10px 0 -2px rgba(60,9,108,.12); }
+body.theme-rainbow .q-text { border: 4px solid transparent; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #ef476f, #ffd166, #06d6a0, #118ab2, #8338ec) border-box; }
+body.theme-sunny .opt, body.theme-ocean .opt, body.theme-rainbow .opt, body.theme-lights .opt { border: 3px solid rgba(255,255,255,.9); }
+/* מסך הפתיחה והקוד בפינה בערכות הבהירות */
+body.theme-sunny .call-number, body.theme-ocean .call-number, body.theme-pastel .call-number, body.theme-rainbow .call-number, body.theme-glass .call-number, body.theme-lights .call-number { color: #1e1b4b; text-shadow: 0 4px 0 rgba(255,255,255,.7); }
+body.theme-sunny .code-badge, body.theme-ocean .code-badge, body.theme-pastel .code-badge, body.theme-rainbow .code-badge, body.theme-glass .code-badge, body.theme-lights .code-badge { background: rgba(255,255,255,.75); color: #1e1b4b; }
+body.theme-sunny .join-url, body.theme-ocean .join-url, body.theme-pastel .join-url, body.theme-rainbow .join-url, body.theme-glass .join-url, body.theme-lights .join-url { color: #1e1b4b; }
+.my-music-box { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #f8fafc; }
+.my-music-box summary { cursor: pointer; font-weight: 700; }
+.mm-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eef0f7; flex-wrap: wrap; }
+.mm-row:last-child { border-bottom: 0; }
+.mm-label { font-weight: 600; min-width: 190px; }
+.mm-name { flex: 1; min-width: 120px; font-size: .9rem; }
+.mm-row button { min-height: 0; padding: 5px 12px; }
+.media-audio { font-size: 3rem; text-align: center; padding: 14px 0 4px; } .media-tile audio { width: 100%; }
+
+/* ===== מסך המשחק נכנס כולו בלי גלילה ===== */
+.game-view { padding-top: 10px; padding-bottom: 10px; }
+.game-view .q-img, .game-view .video { max-height: 34vh; }
+.game-view .q-text { margin: 8px auto 12px; }
+.game-view .opt { min-height: clamp(56px, 10vh, 96px); }
+.game-view .bars { height: clamp(90px, 18vh, 180px); }
+body:has(#v-q:not(.hidden)), body:has(#v-rev:not(.hidden)) { overflow: hidden; }
