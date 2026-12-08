@@ -134,6 +134,11 @@ test('accounts: signup, login, each user sees only their own quizzes, games and 
     // מנהל יוצר משתמש
     assert.equal((await http(ctx, 'POST', '/api/users', { email: 'new@x.com', password: 'secret9', name: 'חדש' }, admin)).status, 200);
     assert.equal((await http(ctx, 'POST', '/api/login', { email: 'new@x.com', password: 'secret9' })).status, 200);
+    // אימות סיסמה חוזר (פתיחת הכיול) + הגבלת ניסיונות
+    assert.equal((await http(ctx, 'POST', '/api/verify-password', { password: 'secret1' }, a)).status, 200);
+    assert.equal((await http(ctx, 'POST', '/api/verify-password', { password: 'bad' })).status, 401);
+    for (let i = 0; i < 5; i++) assert.equal((await http(ctx, 'POST', '/api/verify-password', { password: 'bad' }, a)).status, 400);
+    assert.equal((await http(ctx, 'POST', '/api/verify-password', { password: 'secret1' }, a)).status, 429);
     // החלפת סיסמה מבטלת עוגיות ישנות
     assert.equal((await http(ctx, 'POST', '/api/password', { oldPassword: 'nope', newPassword: 'newpass1' }, a)).status, 400);
     const ch = await http(ctx, 'POST', '/api/password', { oldPassword: 'secret1', newPassword: 'newpass1' }, a);

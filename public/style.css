@@ -1059,3 +1059,10 @@ body.previewing > .wrap:not(.theme-preview), body.previewing .chat-fab, body.pre
 .keys-card { max-height: calc(100vh - 40px); overflow-y: auto; }
 .keys-card h3 { margin: 14px 0 4px; font-size: 1.05rem; color: #6d28d9; }
 body:has(#game-toolbar:not(.hidden)) .game-view { padding-top: 50px; }
+
+/* חלון אימות סיסמה */
+.pw-ask { position: fixed; inset: 0; z-index: 200; background: rgba(10,8,30,.55); display: flex; align-items: center; justify-content: center; }
+.pw-ask-card { background: #fff; color: #1f1a3d; border-radius: 16px; padding: 18px; width: min(320px, 90vw); box-shadow: 0 20px 50px -20px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 12px; }
+.pw-ask-card input { padding: 10px 12px; border-radius: 10px; border: 1px solid #c9c3e6; font-size: 1rem; }
+.pw-ask-row { display: flex; gap: 8px; }
+.pw-ask-row button { flex: 1; }

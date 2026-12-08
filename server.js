@@ -73,6 +73,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   const api = express.Router();
   api.use((req, res, next) => { auth.required(req, res, next).catch(next); });
   api.post('/password', wrap((req, res) => auth.changePassword(req, res)));
+  api.post('/verify-password', wrap((req, res) => auth.verifyPassword(req, res)));
 
   // חידון שייך למשתמש (או שהמשתמש מנהל)
   const mine = (req, doc) => doc && (doc.ownerId === req.user.id || req.user.role === 'admin');

@@ -398,13 +398,32 @@ function convertType(q, type) {
 
 // ---- כיול (גלוי רק למנהל אחרי התנועה הסודית) ----
 const isAdminUser = () => !!(status.user && status.user.role === 'admin');
-const calibOn = () => isAdminUser() && sessionStorage.getItem('calib') === '1';
-function toggleCalib() {
-  sessionStorage.setItem('calib', calibOn() ? '0' : '1');
-  toast(calibOn() ? '⚙️' : '·', 1200);
-  if (quiz) renderQuestions();
+const calibOn = () => sessionStorage.getItem('calib') === '1' && (isAdminUser() || sessionStorage.getItem('calibUser') === String(status.user && status.user.id));
+async function toggleCalib() {
+  if (calibOn()) { sessionStorage.setItem('calib', '0'); toast('·', 1200); if (quiz) renderQuestions(); return; }
+  if (!isAdminUser()) {
+    const pw = await askPassword();
+    if (pw == null) return;
+    const r = await fetch('/api/verify-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }).then(x => x.json().then(j => ({ ok: x.ok, j }))).catch(() => ({ ok: false, j: { error: 'שגיאת תקשורת' } }));
+    if (!r.ok) { toast(r.j.error || 'סיסמה שגויה', 2000); return; }
+    sessionStorage.setItem('calibUser', String(status.user.id));
+  }
+  sessionStorage.setItem('calib', '1'); toast('⚙️', 1200); if (quiz) renderQuestions();
 }
-document.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && (e.key === 'k' || e.key === 'K' || e.key === 'ל') && isAdminUser()) { e.preventDefault(); toggleCalib(); } });
+function askPassword() {
+  return new Promise(resolve => {
+    const ov = document.createElement('div'); ov.className = 'pw-ask';
+    ov.innerHTML = '<form class="pw-ask-card"><input type="password" autocomplete="current-password" placeholder="סיסמת הכניסה שלך"><div class="pw-ask-row"><button type="submit">אישור</button><button type="button" class="ghost">ביטול</button></div></form>';
+    document.body.appendChild(ov);
+    const inp = ov.querySelector('input'), done = v => { ov.remove(); resolve(v); };
+    ov.querySelector('form').onsubmit = e => { e.preventDefault(); done(inp.value); };
+    ov.querySelector('.ghost').onclick = () => done(null);
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } });
+    ov.addEventListener('pointerdown', e => { if (e.target === ov) done(null); });
+    setTimeout(() => inp.focus(), 30);
+  });
+}
+document.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && (e.key === 'k' || e.key === 'K' || e.key === 'ל') && status.user) { e.preventDefault(); toggleCalib(); } });
 
 // פריטים פתוחים לעריכה (השאר מוצגים כשורה מקוצרת)
 let openItems = new WeakSet();
@@ -488,7 +507,7 @@ function questionCard(q, qi, number) {
     const group = 'correct-' + Math.random().toString(36).slice(2, 8);
     // "כיול": סקר שהתוצאות שלו נקבעות מראש. גלוי רק למנהל, ורק אחרי תנועה סודית:
     // Alt + לחיצה על המילים "אפשרויות הצבעה" (או Ctrl+Alt+K). מי שלא יודע - לא רואה שיש דבר כזה
-    if (q.type === 'poll' && isAdminUser()) optLabel.addEventListener('click', e => { if (e.altKey) { e.preventDefault(); toggleCalib(); } });
+    if (q.type === 'poll') optLabel.addEventListener('click', e => { if (e.altKey) { e.preventDefault(); toggleCalib(); } });
     const ctl = q.type === 'poll' && Array.isArray(q.shown) && calibOn();
     let sumEl = null;
     const sumUpd = () => { if (!sumEl) return; const t = q.shown.reduce((a, b, i) => a + (q.options[i] && q.options[i].trim() ? Number(b) || 0 : 0), 0); sumEl.textContent = 'Σ ' + t + (t === 100 ? ' ✓' : ''); sumEl.classList.toggle('ok', t === 100); };
