@@ -67,12 +67,20 @@ function renderThemePicker() {
 }
 function show(v) {
   view = v;
+  document.body.classList.toggle('in-editor', v === 'v-edit');
   if (typeof Chat !== 'undefined') Chat.sync(v);
   if (typeof Robot !== 'undefined') Robot.show(v);
   applyTheme(ADMIN_VIEWS.includes(v) ? null : gameSettings.theme);
   syncMusic(v);
   $('end-anytime').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
   $('manage-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  $('live-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  $('keys-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  if (!['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v)) $('live-panel').classList.add('hidden');
+  // הקוד (והטלפון) בקטן בפינה לאורך כל המשחק
+  $('code-badge').classList.toggle('hidden', !game || !['v-q', 'v-rev', 'v-slide'].includes(v));
+  if (game) $('code-badge').textContent = (status.phone ? '📞 ' + String(status.phone).replace(/^(\d{3})(\d{7})$/, '$1-$2') + ' · ' : '') + 'קוד ' + game.code;
+  $('lp-now').classList.toggle('hidden', v !== 'v-q');
   if (!['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v)) $('manage-panel').classList.add('hidden');
   else if (!$('manage-panel').classList.contains('hidden')) loadManage();
   for (const x of VIEWS) $(x).classList.toggle('hidden', x !== v);
@@ -314,12 +322,24 @@ function convertType(q, type) {
   if (!SCORED_TYPES.includes(type)) delete q.double;
 }
 
+// ---- כיול (גלוי רק למנהל אחרי התנועה הסודית) ----
+const isAdminUser = () => !!(status.user && status.user.role === 'admin');
+const calibOn = () => isAdminUser() && sessionStorage.getItem('calib') === '1';
+function toggleCalib() {
+  sessionStorage.setItem('calib', calibOn() ? '0' : '1');
+  toast(calibOn() ? '⚙️' : '·', 1200);
+  if (quiz) renderQuestions();
+}
+document.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && (e.key === 'k' || e.key === 'K' || e.key === 'ל') && isAdminUser()) { e.preventDefault(); toggleCalib(); } });
+
 // פריטים פתוחים לעריכה (השאר מוצגים כשורה מקוצרת)
 let openItems = new WeakSet();
 let dragFrom = null;
 function renderQuestions() {
   const box = $('q-list');
-  $('toggle-all').textContent = quiz.questions.length && quiz.questions.every(q => openItems.has(q)) ? 'סגירת הכול' : 'פתיחת הכול';
+  const allOpen = quiz.questions.length && quiz.questions.every(q => openItems.has(q));
+  $('toggle-all').textContent = allOpen ? '▲ סגירת הכול' : '▼ פתיחת הכול';
+  $('toggle-all').classList.toggle('hidden', quiz.questions.length < 2);
   box.innerHTML = '';
   $('q-count').textContent = quiz.questions.length ? '(' + quiz.questions.length + ')' : '';
   $('q-empty').classList.toggle('hidden', quiz.questions.length > 0);
@@ -389,27 +409,27 @@ function questionCard(q, qi, number) {
     card.appendChild(row);
     card.appendChild(el('p', 'hint', 'מי שקרוב יותר מקבל יותר נקודות. מחוץ לטווח - 0 נקודות.'));
   } else if (q.type !== 'slide') {
-    card.appendChild(el('label', '', q.type === 'poll' ? 'אפשרויות הצבעה' : 'תשובות (סמן את הנכונה)'));
+    const optLabel = el('label', '', q.type === 'poll' ? 'אפשרויות הצבעה' : 'תשובות (סמן את הנכונה)');
+    card.appendChild(optLabel);
     const group = 'correct-' + Math.random().toString(36).slice(2, 8);
-    // סקר מבוקר: אחוזים שנקבעים מראש + תשובה נכונה לבחירה
-    const ctl = q.type === 'poll' && Array.isArray(q.shown);
+    // "כיול": סקר שהתוצאות שלו נקבעות מראש. גלוי רק למנהל, ורק אחרי תנועה סודית:
+    // Alt + לחיצה על המילים "אפשרויות הצבעה" (או Ctrl+Alt+K). מי שלא יודע - לא רואה שיש דבר כזה
+    if (q.type === 'poll' && isAdminUser()) optLabel.addEventListener('click', e => { if (e.altKey) { e.preventDefault(); toggleCalib(); } });
+    const ctl = q.type === 'poll' && Array.isArray(q.shown) && calibOn();
     let sumEl = null;
-    const sumUpd = () => { if (!sumEl) return; const t = q.shown.reduce((a, b, i) => a + (q.options[i] && q.options[i].trim() ? Number(b) || 0 : 0), 0); sumEl.textContent = 'סה"כ: ' + t + '%' + (t === 100 ? ' ✓' : ' (יחושב אוטומטית ל-100%)'); sumEl.classList.toggle('ok', t === 100); };
-    if (q.type === 'poll') {
+    const sumUpd = () => { if (!sumEl) return; const t = q.shown.reduce((a, b, i) => a + (q.options[i] && q.options[i].trim() ? Number(b) || 0 : 0), 0); sumEl.textContent = 'Σ ' + t + (t === 100 ? ' ✓' : ''); sumEl.classList.toggle('ok', t === 100); };
+    if (q.type === 'poll' && calibOn()) {
       const tg = el('label', 'check ctl-toggle');
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = ctl;
       cb.onchange = () => { if (cb.checked) { q.shown = q.options.map(() => 0); q.pollCorrect = -1; } else { delete q.shown; delete q.pollCorrect; } touched(); renderQuestions(); };
-      tg.append(cb, document.createTextNode(' 🎛️ סקר מבוקר - אני קובע מראש את התוצאות'));
+      tg.append(cb, document.createTextNode(' ⚙️ כיול'));
       card.appendChild(tg);
-      if (ctl) {
-        card.appendChild(el('p', 'hint', 'כתוב ליד כל אפשרות כמה אחוזים יוצגו על המסך. אפשר גם לסמן תשובה נכונה (המשתתפים יקבלו עליה ניקוד). ההצבעות האמיתיות נשמרות רק בדוח שלך.'));
-      }
     }
     const nOpts = Math.min(8, Math.max(4, q.options.length));
     for (let i = 0; i < nOpts; i++) {
       const row = el('div', 'opt-edit');
       if (ctl) {
-        const r = el('input'); r.type = 'radio'; r.name = group; r.checked = q.pollCorrect === i; r.title = 'התשובה הנכונה (לא חובה)';
+        const r = el('input'); r.type = 'radio'; r.name = group; r.checked = q.pollCorrect === i; r.title = '';
         r.setAttribute('aria-label', 'אפשרות ' + (i + 1) + ' נכונה');
         r.onclick = () => { if (q.pollCorrect === i) { q.pollCorrect = -1; r.checked = false; } else q.pollCorrect = i; touched(); };
         row.appendChild(r);
@@ -426,10 +446,10 @@ function questionCard(q, qi, number) {
       inp.oninput = () => { q.options[i] = inp.value; touched(); sumUpd(); };
       row.append(el('span', 'dot o' + i), inp);
       if (ctl) {
-        const pc = el('input', 'pct-in'); pc.type = 'number'; pc.min = 0; pc.max = 100; pc.value = q.shown[i] || 0; pc.title = 'אחוזים שיוצגו';
-        pc.setAttribute('aria-label', 'אחוזים לאפשרות ' + (i + 1));
+        const pc = el('input', 'pct-in'); pc.type = 'number'; pc.min = 0; pc.max = 100; pc.value = q.shown[i] || 0; pc.title = '';
+        pc.setAttribute('aria-label', 'ערך ' + (i + 1));
         pc.oninput = () => { q.shown[i] = Math.max(0, Math.min(100, parseInt(pc.value, 10) || 0)); touched(); sumUpd(); };
-        row.append(pc, el('span', 'pct-sign', '%'));
+        row.append(pc);
       }
       card.appendChild(row);
     }
@@ -457,7 +477,7 @@ function questionCard(q, qi, number) {
     if (ctl) {
       const foot = el('div', 'ctl-foot');
       sumEl = el('span', 'ctl-sum');
-      foot.append(sumEl, el('span', 'hint', '◉ = תשובה נכונה (לחיצה נוספת מבטלת)'));
+      foot.append(sumEl, el('span', 'hint', '◉'));
       card.appendChild(foot); sumUpd();
     }
   }
@@ -502,13 +522,23 @@ function questionCard(q, qi, number) {
   const meta = [];
   if (q.type === 'number') meta.push('תשובה: ' + q.answerNum);
   else if (q.type === 'tf') meta.push(q.correct === 0 ? '✔ נכון' : '✘ לא נכון');
-  else if (q.type !== 'slide') meta.push(nOpts + ' תשובות');
+  else if (q.type !== 'slide' && !nOpts) meta.push('אין תשובות');
   if (q.note) meta.push('📝');
   meta.push(q.time + ' שנ׳');
   if (q.double) meta.push('⭐');
   if (q.image) meta.push('🖼️');
   if (q.video) meta.push('🎬');
   sum.append(el('span', 'q-sum-meta', meta.join(' · ')));
+  // כל התשובות גלויות גם בשורה המקוצרת: רואים את כל החידון בדף אחד
+  if (q.type === 'quiz' || q.type === 'poll') {
+    const ans = el('span', 'q-sum-ans');
+    q.options.forEach((o, i) => {
+      if (!o.trim()) return;
+      const ok = q.type === 'quiz' && i === q.correct;
+      ans.appendChild(el('span', 'q-chip o' + i + (ok ? ' right' : ''), (ok ? '✓ ' : '') + o));
+    });
+    sum.appendChild(ans);
+  }
   title.after(sum);
   const handle = el('span', 'drag-handle', '⠿'); handle.title = 'גרירה לשינוי מיקום';
   head.prepend(handle);
@@ -1201,7 +1231,7 @@ $('ct-file').onchange = async e => {
   const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(f); });
   try {
     const r = await api('POST', '/api/contacts/import', { fileName: f.name, data, mode: $('ct-replace').checked ? 'replace' : 'merge' });
-    toast('יובאו ' + r.imported + ' אנשי קשר. ברשימה יש עכשיו ' + r.total + '.', 5000);
+    toast('יובאו ' + r.imported + ' שחקנים. ברשימה יש עכשיו ' + r.total + '.', 5000);
     loadContacts();
   } catch (err) { toast(err.message, 6000); }
 };
@@ -1354,7 +1384,13 @@ async function loadUsers() {
         const p = prompt('סיסמה חדשה ל-' + u.email + ' (לפחות 6 תווים):'); if (!p) return;
         try { await api('PUT', '/api/users/' + u.id, { password: p }); toast('הסיסמה עודכנה'); } catch (e) { toast(e.message); }
       };
-      act.append(tog, pw);
+      // כמה משחקים פתוחים מותר לו
+      const gm = el('select', 'small-sel');
+      gm.title = 'משחקים פתוחים';
+      [['one', '🎮 משחק פעיל אחד (נסגר אוטומטית)'], ['always', '♾️ ללא הגבלה - פתוח תמיד']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; gm.appendChild(o); });
+      gm.value = u.gameMode === 'always' ? 'always' : 'one';
+      gm.onchange = async () => { try { await api('PUT', '/api/users/' + u.id, { gameMode: gm.value }); toast('עודכן'); } catch (e) { toast(e.message); } };
+      act.append(tog, pw, gm);
     }
     tr.appendChild(td); t.appendChild(tr);
   }
@@ -1496,6 +1532,7 @@ function connectSocket() {
   socket.on('players', renderPlayers);
   socket.on('question', onQuestion);
   socket.on('slide', onSlide);
+  socket.on('time', t => { if (t && t.remainingMs >= 0) { const n = Date.now() + t.remainingMs; qTotal = Math.max(1000, qTotal + (n - qEnd)); qEnd = n; } });
   socket.on('answered', a => {
     if (!$('manage-panel').classList.contains('hidden')) loadManage();
     $('q-answered').textContent = a.answered; $('q-total').textContent = a.playerCount;
@@ -1519,7 +1556,12 @@ function connectSocket() {
   socket.on('pause', p => showPause(p.on, p.message));
   // ניתוק על ידי מנהל המערכת / סגירת המשחק
   socket.on('force-logout', () => { game = null; sessionStorage.removeItem('trivia-game'); toast('נותקת על ידי מנהל המערכת. יש להיכנס מחדש', 8000); setTimeout(() => location.reload(), 2500); });
-  socket.on('force-closed', () => { if (game) { backToEditor(); toast('המשחק נסגר על ידי מנהל המערכת', 6000); } });
+  socket.on('force-closed', d => {
+    if (!game) return;
+    backToEditor();
+    const why = d && d.why;
+    toast(why === 'new-game' ? 'המשחק הזה נסגר כי נפתח משחק חדש מהחשבון שלך (אפשר משחק פעיל אחד)' : why === 'idle' ? 'המשחק נסגר אוטומטית כי לא היה פעיל' : 'המשחק נסגר על ידי מנהל המערכת', 7000);
+  });
 }
 
 $('start').onclick = async () => {
@@ -1736,6 +1778,55 @@ function flyName(who, order) {
   setTimeout(() => b.remove(), 4300);
 }
 
+// ---------- הגדרות בזמן המשחק ----------
+let liveState = null;
+function openLive(on) {
+  const p = $('live-panel');
+  const show = on === undefined ? p.classList.contains('hidden') : on;
+  p.classList.toggle('hidden', !show);
+  if (show) { $('manage-panel').classList.add('hidden'); liveSend({}); }
+}
+function liveSend(change) {
+  if (!socket || !game) return;
+  socket.emit('host:live', change, r => {
+    if (!r || !r.live) return;
+    liveState = r.live;
+    $('lp-time').value = r.live.timeAll || '';
+    $('lp-stagger').value = String(r.live.optStagger);
+    $('lp-reveal').value = r.live.revealWhen;
+    $('lp-auto').value = r.live.autoAdvance;
+    $('lp-score').checked = r.live.showScore;
+    if ('showScore' in change) gameSettings.showScore = r.live.showScore;
+    if (Object.keys(change).length) toast('✓ עודכן למשחק הזה');
+  });
+}
+function addTime(sec) { if (view === 'v-q') { socket.emit('host:live', { addTime: sec }); toast((sec > 0 ? '+' : '') + sec + ' שניות'); } }
+document.querySelectorAll('#lp-now [data-add]').forEach(b => { b.onclick = () => addTime(Number(b.dataset.add)); });
+$('lp-time-go').onclick = () => { const t = Number($('lp-time').value); if (t >= 5 && t <= 300) liveSend({ timeAll: t }); else $('lp-err').textContent = 'בין 5 ל-300 שניות'; };
+$('lp-time-reset').onclick = () => liveSend({ timeAll: null });
+$('lp-stagger').onchange = e => liveSend({ optStagger: Number(e.target.value) });
+$('lp-reveal').onchange = e => liveSend({ revealWhen: e.target.value });
+$('lp-auto').onchange = e => liveSend({ autoAdvance: Number(e.target.value) || 0 });
+$('lp-score').onchange = e => liveSend({ showScore: e.target.checked });
+$('lp-add-player').onclick = () => { openLive(false); openManage(true); };
+$('live-btn').onclick = () => openLive();
+$('lp-close').onclick = () => openLive(false);
+$('keys-btn').onclick = () => $('keys-help').classList.toggle('hidden');
+$('keys-close').onclick = () => $('keys-help').classList.add('hidden');
+// אחורה: מתחילים שוב את השאלה הקודמת
+function goBack() {
+  if (!socket || !game || view === 'v-lobby' || view === 'v-end') return;
+  const msg = view === 'v-q' ? 'לחזור לשאלה הקודמת? התשובות לשאלה הנוכחית ולקודמת יבוטלו והיא תישאל מחדש.' : 'לחזור לשאלה הקודמת? התשובות שלה יבוטלו והיא תישאל מחדש.';
+  if (!confirm(msg)) return;
+  socket.emit('host:back', {}, r => { if (r && r.error) toast(r.error); });
+}
+// עצירה / המשך (גם באמצע שאלה)
+function togglePause() {
+  if (!socket || !game) return;
+  const on = $('pause-overlay').classList.contains('hidden');
+  socket.emit('host:pause', { on, message: on ? 'הפסקה קצרה' : '' }, r => { if (r && r.error) toast(r.error); });
+}
+
 function endAnytime() {
   if (!game || !socket) return;
   if (view === 'v-lobby') {
@@ -1804,6 +1895,7 @@ function staggerOpts(box, q) {
   if (st > 0 && q.openInMs > 0) tiles.forEach((t, i) => setTimeout(() => { if (view === 'v-q' && sfx.pop) sfx.pop(); }, Math.max(0, i * st - passed)));
 }
 
+let qEnd = 0, qOpen = 0, qTotal = 20000;
 function onQuestion(q) {
   setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   $('q-who').innerHTML = '';
@@ -1834,17 +1926,19 @@ function onQuestion(q) {
   staggerOpts($('q-opts'), q);
   $('q-skip').textContent = q.type === 'poll' ? 'הצגת התוצאות עכשיו' : 'הצגת התשובה עכשיו';
   $('q-skip').classList.remove('pulse-btn');
-  const end = Date.now() + q.remainingMs;
+  qEnd = Date.now() + q.remainingMs; qOpen = Date.now() + (q.openInMs || 0); qTotal = (q.time || 20) * 1000;
   clearInterval(timerInt);
   const tick = () => {
-    const s = Math.min(q.time || 999, Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    if (!$('pause-overlay').classList.contains('hidden')) return; // הפסקה: השעון עומד
+    const now = Date.now();
+    const s = now < qOpen ? Math.round(qTotal / 1000) : Math.max(0, Math.ceil((qEnd - now) / 1000));
     $('q-timer').textContent = s;
-    $('q-timer').style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
-    $('q-timer').classList.toggle('low', s <= 5);
-    if (typeof Music !== 'undefined') Music.intensity(1 - Math.max(0, end - Date.now()) / ((q.time || 20) * 1000));
+    $('q-timer').style.setProperty('--p', Math.max(0, Math.min(1, (qEnd - now) / qTotal)));
+    $('q-timer').classList.toggle('low', s <= 5 && now >= qOpen);
+    if (typeof Music !== 'undefined') Music.intensity(now < qOpen ? 0 : 1 - Math.max(0, qEnd - now) / qTotal);
   };
   let lastS = null;
-  const tickSound = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); if (s !== lastS) { lastS = s; if (s > 0 && s <= 5) sfx.tick(); } };
+  const tickSound = () => { const s = Math.max(0, Math.ceil((qEnd - Date.now()) / 1000)); if (s !== lastS) { lastS = s; if (s > 0 && s <= 5) sfx.tick(); } };
   tick(); timerInt = setInterval(() => { tick(); tickSound(); }, 200);
 }
 $('q-note-btn').onclick = () => $('q-note').classList.toggle('hidden');
@@ -1866,6 +1960,7 @@ function onSlide(s) {
 }
 
 function onReveal(r) {
+  if (typeof Music !== 'undefined' && view === 'v-q' && (gameSettings.music || 'pop') !== 'off') Music.sting();
   setTimeout(() => { if (!$('manage-panel').classList.contains('hidden')) loadManage(); }, 100);
   setTimeout(() => Robot.onReveal(r, lastQuestion), 50);
   // 10 המובילים אוטומטית כל X שאלות (אחרי כמה שניות של התשובה)
@@ -1906,7 +2001,7 @@ function onReveal(r) {
   if (r.survivors !== undefined) $('rev-elim').textContent = '🚪 נשארו במשחק: ' + r.survivors + (r.outNow ? ' · הודחו עכשיו: ' + r.outNow : ' · אף אחד לא הודח בשאלה הזו');
   $('rev-teams-box').classList.toggle('hidden', !r.teams);
   renderTeams($('rev-teams'), r.teams);
-  // סקר מבוקר: האחוזים שנקבעו מראש
+  // תצוגת אחוזים
   const shown = r.shown, sMax = shown ? Math.max(1, ...shown) : 1;
   if (!isNum) (shown || r.counts).forEach((c, i) => {
     if (!q.options[i].trim()) return;
@@ -2063,17 +2158,23 @@ document.addEventListener('keydown', e => {
   if (!['v-lobby', 'v-q', 'v-rev', 'v-slide', 'v-end'].includes(view)) return;
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
-  if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); return; }
+  if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); $('keys-help').classList.add('hidden'); $('live-panel').classList.add('hidden'); return; }
   if ((k === 'u' || k === 'U' || k === 'ו') && !$('manage-btn').classList.contains('hidden')) { openManage(); return; }
   if ((k === 'E' || k === 'ק') && e.shiftKey && !$('end-anytime').classList.contains('hidden')) { endAnytime(); return; }
   if ((k === 'm' || k === 'M' || k === 'צ') && MUSIC_FOR[view]) { Music.toggleMute(); renderMusicCtl(); return; }
   if ((k === 'n' || k === 'N' || k === 'מ') && view === 'v-q') { if (!$('q-note-btn').classList.contains('hidden')) $('q-note').classList.toggle('hidden'); return; }
   if ((k === 'b' || k === 'B' || k === 'נ') && (view === 'v-rev' || view === 'v-slide')) { if ($('pause-overlay').classList.contains('hidden')) askPause(); else $('pause-end').click(); return; }
+  if (k === '?' || k === '/' || k === 'h' || k === 'H' || k === 'י') { $('keys-help').classList.toggle('hidden'); return; }
+  if ((k === 's' || k === 'S' || k === 'ד') && view !== 'v-end') { openLive(); return; }
+  if (k === ' ' && view !== 'v-lobby' && view !== 'v-end') { e.preventDefault(); togglePause(); return; }
   if (!$('pause-overlay').classList.contains('hidden') || !$('draw-overlay').classList.contains('hidden')) return;
+  if ((k === '+' || k === '=') && view === 'v-q') { addTime(10); return; }
+  if ((k === '-' || k === '_') && view === 'v-q') { addTime(-10); return; }
+  if ((k === 'ArrowRight' || k === 'PageUp') && view !== 'v-lobby') { e.preventDefault(); goBack(); return; }
   if (k === 'f' || k === 'F' || k === 'כ') { toggleFullscreen(); return; }
   if (k === 't' || k === 'T' || k === 'א') { if (view !== 'v-lobby') toggleTop(); return; }
   if ((k === 'p' || k === 'P' || k === 'פ') && view === 'v-rev' && !$('auto-box').classList.contains('hidden')) { $('auto-toggle').click(); return; }
-  if (![' ', 'Enter', 'PageDown', 'ArrowLeft'].includes(k) || view === 'v-end') return;
+  if (!['Enter', 'PageDown', 'ArrowLeft', ...(view === 'v-lobby' ? [' '] : [])].includes(k) || view === 'v-end') return;
   e.preventDefault();
   if (!$('top-overlay').classList.contains('hidden')) { toggleTop(false); return; }
   if (view === 'v-lobby') $('lobby-start').click();

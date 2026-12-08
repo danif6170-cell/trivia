@@ -85,13 +85,17 @@ const Music = (() => {
       if (mode === 'lobby') { const n = chord[(i >> 1) % chord.length] + 12 * (i % 4 === 3 ? 1 : 0); if (i % 2 === 1 || style === 'arcade') osc(t, hz(n + (style === 'arcade' ? 12 : 0)), sp * 0.9, S.lead, 0.07, style === 'arcade' ? 0 : 3000); }
       else if (i === 0) chord.forEach(n => osc(t, hz(n), sp * 14, S.pad, 0.03, 1800));
     } else if (mode === 'question') {
-      const k = intensity;
-      osc(t, hz(r + (i % 4 === 2 ? 12 : 0)), sp * 0.8, S.bass, 0.13 + 0.05 * k, S.cut + k * 900); // אוסטינטו
-      if (D && (i === 0 || i === 8 || (k > 0.35 && (i === 4 || i === 12)) || (k > 0.75 && i % 2 === 0))) kick(t, (0.42 + 0.2 * k) * D);
-      if (D && (k > 0.2 ? i % 2 === 1 : i % 4 === 2)) hat(t, (0.05 + 0.07 * k) * D);
+      // מוזיקת מתח באורך הזמן לשאלה: דופק לב, שעון מתקתק, מיתרים שעולים בגובה, ובשניות האחרונות - צפירה עולה
+      const k = intensity, lift = Math.floor(k * 6);           // המיתרים עולים חצי טון כל שישית מהזמן
+      const D2 = Math.max(D, 0.5);
+      if (i === 0 || i === 3 || (k > 0.5 && (i === 8 || i === 11)) || (k > 0.85 && (i === 4 || i === 12))) kick(t, (0.38 + 0.25 * k) * D2); // דופק לב
+      const tickEvery = k > 0.85 ? 1 : k > 0.5 ? 2 : 4;          // שעון מתקתק
+      if (i % tickEvery === 0) osc(t, (i / tickEvery) % 2 ? 1900 : 2400, 0.025, 'square', 0.03 + 0.025 * k, 0);
+      if (i % 2 === 0) osc(t, hz(r + lift), sp * 1.2, S.bass, 0.12 + 0.06 * k, S.cut * 0.7 + k * 1400); // בס פועם
+      if (i === 0) chord.forEach((n, j) => osc(t + j * 0.02, hz(n + lift), sp * 15.5, 'sawtooth', 0.018 + 0.02 * k, 900 + k * 1600)); // מיתרים
+      if (k > 0.4 && i % 2 === 1) osc(t, hz(chord[(i >> 1) % chord.length] + 12 + lift), sp * 0.8, S.lead === 'sine' ? 'triangle' : S.lead, 0.03 + 0.03 * k, 3200);
       if (style === 'epic' && i === 14) tom(t, 0.35, 110);
-      if (i % 4 === 0) osc(t, hz(chord[(s >> 2) % chord.length] + 12), sp * 2.5, S.lead, 0.045 + 0.03 * k, 2600);
-      if (k > 0.8 && i % 2 === 0) osc(t, hz(88), 0.04, 'square', 0.025, 0); // טיקים בסוף
+      if (k > 0.88 && i === 0) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz(64 + lift), t); o.frequency.exponentialRampToValueAtTime(hz(76 + lift), t + sp * 16); o.connect(g); g.connect(master); env(g, t, sp * 10, 0.035, sp * 6); o.start(t); o.stop(t + sp * 16 + 0.05); } // צפירה עולה
     } else if (mode === 'pause') {
       if (i === 0) chord.forEach((n, j) => osc(t + j * 0.04, hz(n), sp * 15, S.pad === 'square' ? 'triangle' : S.pad, 0.065, 1400));
       if (i === 0 || i === 10) osc(t, hz(r), sp * 6, 'sine', 0.13, 0);
@@ -141,6 +145,16 @@ const Music = (() => {
     get volume() { return volume; },
     toggleMute() { muted = !muted; try { localStorage.setItem('trivia-music-muted', muted ? '1' : '0'); } catch {} if (master && mode) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.1); return muted; },
     get muted() { return muted; },
+    // סיום השאלה: מכה דרמטית (מצילה + אקורד), כמו בתוכניות טלוויזיה
+    sting() {
+      if (style === 'off' || muted || !ensure()) return;
+      const t = ctx.currentTime + 0.02;
+      if (!level()) return;
+      master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(level(), t, 0.01);
+      hiss(t, 0.45, 'highpass', 4000, 1.6);
+      kick(t, 0.9); tom(t, 0.5, 90);
+      [48, 55, 60, 64, 67].forEach(n => osc(t, hz(n), 1.4, 'sawtooth', 0.06, 2400));
+    },
     // הנמכת המוזיקה בזמן שהמנחה הרובוט מדבר
     duck(on) { if (master && mode) master.gain.setTargetAtTime(on ? level() * 0.3 : level(), ctx.currentTime, 0.15); },
     get mode() { return mode; },

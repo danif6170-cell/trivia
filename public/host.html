@@ -58,7 +58,7 @@
     <button type="button" class="nav-link" data-go="v-edit">📝 החידונים שלי</button>
     <button type="button" class="nav-link" data-go="v-history">📊 היסטוריית משחקים</button>
     <button type="button" class="nav-link" data-go="v-media">🖼️ ספריית מדיה</button>
-    <button type="button" class="nav-link" data-go="v-contacts">📇 אנשי קשר</button>
+    <button type="button" class="nav-link" data-go="v-contacts">📇 ניהול רשימת שחקנים</button>
     <button type="button" class="nav-link hidden" data-go="v-users" id="nav-users">👥 משתמשים</button>
     <span class="nav-spacer"></span>
     <span class="save-state" id="save-state"></span>
@@ -245,7 +245,7 @@
   <div class="card">
     <div class="row" style="margin-bottom:10px">
       <h2 style="margin:0">פריטים <span class="muted" id="q-count"></span></h2>
-      <button class="shrink secondary small" id="toggle-all" type="button">פתיחת הכול</button>
+      <button class="side-toggle" id="toggle-all" type="button" title="פתיחה / סגירה של כל השאלות">פתיחת הכול</button>
       <button class="shrink secondary" id="xl-import" type="button" title="קובץ Excel או CSV: שאלה, תשובה 1-4, תשובה נכונה, זמן">📥 ייבוא שאלות מ-Excel</button>
       <input type="file" id="xl-file" accept=".xlsx,.csv,.txt" class="hidden">
       <button class="shrink secondary small" id="xl-sample" type="button">⬇️ קובץ לדוגמה</button>
@@ -303,7 +303,7 @@
 
 <!-- ===== אנשי קשר ===== -->
 <div id="v-contacts" class="wrap hidden">
-  <h1>📇 אנשי קשר <span class="muted" id="ct-count" style="color:#b8c2e0"></span></h1>
+  <h1>📇 ניהול רשימת שחקנים <span class="muted" id="ct-count" style="color:#b8c2e0"></span></h1>
   <div class="card">
     <p>כשמישהו מתקשר להשתתף במשחק ממספר שברשימה, הוא יופיע במשחק <b>בשם שלו</b> ולא כ"טלפון 123".</p>
     <p class="muted" style="margin-top:6px">מעלים קובץ Excel או CSV עם עמודה של שם ועמודה של טלפון (בכל סדר, עם או בלי כותרות).</p>
@@ -573,6 +573,55 @@
   </div>
 </div>
 <button type="button" id="manage-btn" class="manage-btn hidden" title="ניהול משתתפים (U)">👥 משתתפים</button>
+<button type="button" id="live-btn" class="manage-btn live-btn hidden" title="הגדרות בזמן המשחק (S)">⚙️ הגדרות</button>
+<button type="button" id="keys-btn" class="manage-btn keys-btn hidden" title="קיצורי מקלדת (?)">⌨️</button>
+<div id="code-badge" class="code-badge hidden" aria-hidden="true"></div>
+<aside id="live-panel" class="manage-panel hidden" aria-label="הגדרות בזמן המשחק">
+  <div class="mp-head"><h2>⚙️ הגדרות בזמן המשחק</h2><button type="button" id="lp-close" class="secondary small shrink" aria-label="סגירה">✕</button></div>
+  <p class="hint">משנה רק את המשחק הזה. החידון השמור לא משתנה.</p>
+  <div class="lp-sec" id="lp-now">
+    <b>⏱ השאלה הנוכחית</b>
+    <div class="row"><button type="button" class="small" data-add="10">+10 שניות</button><button type="button" class="small" data-add="30">+30 שניות</button><button type="button" class="small secondary" data-add="-10">−10 שניות</button></div>
+  </div>
+  <div class="lp-sec">
+    <b>⏳ זמן לכל השאלות הבאות</b>
+    <div class="row"><input type="number" id="lp-time" min="5" max="300" placeholder="כמו בחידון" style="width:120px"> <span>שניות</span> <button type="button" class="small" id="lp-time-go">החלה</button> <button type="button" class="small secondary" id="lp-time-reset">כמו בחידון</button></div>
+  </div>
+  <div class="lp-sec">
+    <b>🎬 הצגת התשובות</b>
+    <select id="lp-stagger"><option value="0">כולן ביחד</option><option value="0.5">אחת-אחת, מהר</option><option value="1">אחת-אחת</option><option value="1.5">אחת-אחת, לאט</option><option value="2">אחת-אחת, לאט מאוד</option></select>
+  </div>
+  <div class="lp-sec">
+    <b>👁 חשיפת התשובה</b>
+    <select id="lp-reveal"><option value="time">כשהזמן נגמר</option><option value="all">ברגע שכולם ענו</option></select>
+  </div>
+  <div class="lp-sec">
+    <b>⏭ מעבר אוטומטי לשאלה הבאה</b>
+    <div class="row"><input type="number" id="lp-auto" min="0" max="120" style="width:100px"> <span>שניות אחרי החשיפה (0 = ידני)</span></div>
+  </div>
+  <div class="lp-sec"><label class="check"><input type="checkbox" id="lp-score"> 💯 להציג נקודות</label></div>
+  <div class="lp-sec"><button type="button" class="small secondary" id="lp-add-player">👥 הוספת משתתף / ניהול משתתפים</button></div>
+  <p id="lp-err" class="err"></p>
+</aside>
+<div id="keys-help" class="keys-help hidden" role="dialog" aria-label="קיצורי מקלדת">
+  <div class="keys-card">
+    <h2>⌨️ שליטה במקלדת</h2>
+    <table>
+      <tr><td><kbd>←</kbd> / <kbd>Enter</kbd></td><td>קדימה: התחלה, חשיפת תשובה, שאלה הבאה</td></tr>
+      <tr><td><kbd>→</kbd></td><td>אחורה: חזרה לשאלה הקודמת (הניקוד שלה מתבטל ונשאלת מחדש)</td></tr>
+      <tr><td><kbd>רווח</kbd></td><td>עצירה / המשך (גם באמצע שאלה - השעון נעצר)</td></tr>
+      <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>הוספה / הורדה של 10 שניות לשאלה</td></tr>
+      <tr><td><kbd>S</kbd></td><td>הגדרות בזמן המשחק</td></tr>
+      <tr><td><kbd>U</kbd></td><td>ניהול משתתפים</td></tr>
+      <tr><td><kbd>T</kbd></td><td>מסך המובילים</td></tr>
+      <tr><td><kbd>M</kbd></td><td>השתקת מוזיקה</td></tr>
+      <tr><td><kbd>F</kbd></td><td>מסך מלא</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>סיום המשחק</td></tr>
+      <tr><td><kbd>?</kbd></td><td>החלון הזה</td></tr>
+    </table>
+    <button type="button" id="keys-close">סגירה</button>
+  </div>
+</div>
 <aside id="manage-panel" class="manage-panel hidden" aria-label="ניהול משתתפים">
   <div class="mp-head">
     <h2>👥 ניהול משתתפים <span id="mp-count"></span></h2>

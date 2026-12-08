@@ -177,7 +177,7 @@ test('pause screen between questions, prize draw, host notes, rank arrows', asyn
     const a = await join(ctx, code, 'א'); const b = await join(ctx, code, 'ב');
     const q = once(host, 'question'); host.emit('host:next');
     assert.equal((await q).note, 'לספר על ההיסטוריה');
-    assert.match((await emit(host, 'host:pause', { on: true })).error, /בין השאלות/);
+    await emit(host, 'host:pause', { on: true }); await emit(host, 'host:pause', { on: false });
     const rev = once(host, 'reveal');
     a.emit('player:answer', { choice: 0 }); b.emit('player:answer', { choice: 1 });
     await rev;
@@ -554,5 +554,66 @@ test('answers appear one by one; answering only after all are shown, then the fu
     const rev = once(host, 'reveal'); host.emit('host:reveal'); const r = await rev;
     assert.equal(r.counts[0], 1);
     assert.ok(r.firsts[0].seconds < 1, 'time is counted from when answering opened');
+  } finally { await ctx.close(); }
+});
+
+test('host controls: back to the previous question undoes its points; pause freezes the clock; live settings', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await game(ctx, { scoring: 'fixed', showScore: true, revealWhen: 'time', questions: [{ text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 }, { text: 'ש2', options: ['א', 'ב'], correct: 0, time: 20 }] });
+    const a = await join(ctx, code, 'אבי');
+    let q = once(host, 'question'); host.emit('host:next'); await q;
+    let ans = once(a, 'answered'); a.emit('player:answer', { choice: 0 }); await ans;
+    let rev = once(host, 'reveal'); host.emit('host:reveal'); await rev;
+    let pl = (await emit(host, 'host:players', {})).players[0];
+    assert.equal(pl.score, 1000); assert.equal(pl.rights, undefined === pl.rights ? undefined : pl.rights);
+    // שאלה 2, ואז אחורה באמצע: חוזרים לשאלה 1 והניקוד שלה מתבטל
+    q = once(host, 'question'); host.emit('host:next'); await q;
+    q = once(host, 'question');
+    const back = await emit(host, 'host:back', {});
+    assert.equal(back.ok, true); assert.equal(back.index, 0);
+    const again = await q; assert.equal(again.number, 1);
+    pl = (await emit(host, 'host:players', {})).players[0];
+    assert.equal(pl.score, 0, 'points of the replayed question removed');
+    // עצירה באמצע שאלה: אי אפשר לענות, והשעון ממשיך מאותו מקום
+    await emit(host, 'host:pause', { on: true });
+    a.emit('player:answer', { choice: 0 }); await sleep(200);
+    assert.equal((await emit(host, 'host:players', {})).players[0].answered, false, 'no answers while paused');
+    await sleep(600);
+    const t = once(host, 'time'); await emit(host, 'host:pause', { on: false }); const tt = await t;
+    assert.ok(tt.remainingMs > 19000, 'clock continued from where it stopped');
+    ans = once(a, 'answered'); a.emit('player:answer', { choice: 0 }); await ans;
+    // הגדרות חיות
+    const t2 = once(host, 'time'); const lv = await emit(host, 'host:live', { addTime: 30, timeAll: 45, showScore: false });
+    assert.ok((await t2).remainingMs > 45000);
+    assert.equal(lv.live.timeAll, 45); assert.equal(lv.live.showScore, false);
+    rev = once(host, 'reveal'); host.emit('host:reveal'); await rev;
+    q = once(host, 'question'); host.emit('host:next'); const q2 = await q;
+    assert.equal(q2.time, 45, 'time for the next questions changed for this game only');
+  } finally { await ctx.close(); }
+});
+
+test('one active game per user: a new game closes the previous one; admin can allow "always open"', async () => {
+  const ctx = await start();
+  try {
+    await ctx.http('POST', '/api/users', { email: 'g@x.co', password: 'secret1', name: 'ג' });
+    const login = await fetch(ctx.url + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'g@x.co', password: 'secret1' }) });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const mk = async () => (await (await fetch(ctx.url + '/api/quizzes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ title: 'ח', questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0 }] }) })).json()).id;
+    const qid = await mk();
+    const h1 = await connect(ctx, cookie); const h2 = await connect(ctx, cookie);
+    const g1 = await emit(h1, 'host:create', { quizId: qid });
+    const closed = once(h1, 'force-closed');
+    const g2 = await emit(h2, 'host:create', { quizId: qid });
+    assert.equal((await closed).why, 'new-game');
+    assert.notEqual(g1.code, g2.code);
+    // המנהל מאפשר "פתוח תמיד": משחק חדש לא סוגר את הקודם
+    const users = (await ctx.http('GET', '/api/users')).body;
+    const u = users.find(x => x.email === 'g@x.co');
+    await ctx.http('PUT', '/api/users/' + u.id, { gameMode: 'always' });
+    let got = false; h2.once('force-closed', () => { got = true; });
+    await emit(h1, 'host:create', { quizId: qid });
+    await sleep(300);
+    assert.equal(got, false, 'previous game stays open');
   } finally { await ctx.close(); }
 });

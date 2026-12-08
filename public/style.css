@@ -910,3 +910,37 @@ body.theme-arcade .o4, body.theme-arcade .o5, body.theme-arcade .o6, body.theme-
 .robot .robot-video { width: 300px; height: 300px; aspect-ratio: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; filter: drop-shadow(0 18px 28px rgba(0,0,0,.45)); }
 .robot.avatar-on .robot-body::after { content: ''; position: absolute; inset: auto 15% -6px 15%; height: 22px; border-radius: 50%; background: radial-gradient(rgba(0,0,0,.35), transparent 70%); z-index: -1; }
 .robot.avatar-on .robot-body { position: relative; }
+
+/* ===== שליטה במשחק: הגדרות, מקלדת, קוד בפינה ===== */
+.live-btn { top: 140px; }
+.keys-btn { top: 182px; padding: 7px 12px; }
+.code-badge { position: fixed; top: 12px; right: 14px; z-index: 60; background: rgba(0,0,0,.35); color: #fff; padding: 6px 14px; border-radius: 999px; font-weight: 800; font-size: 1.05rem; letter-spacing: .5px; backdrop-filter: blur(6px); direction: rtl; pointer-events: none; }
+.lp-sec { margin: 12px 0; padding: 10px 12px; border-radius: 12px; background: #f8fafc; }
+.lp-sec b { display: block; margin-bottom: 6px; }
+.lp-sec .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.lp-sec select { width: 100%; }
+.keys-help { position: fixed; inset: 0; z-index: 95; background: rgba(15,10,40,.6); display: grid; place-items: center; backdrop-filter: blur(4px); }
+.keys-card { background: #fff; color: #1f1a3d; border-radius: 20px; padding: 20px 26px; max-width: 560px; width: calc(100vw - 30px); font-family: 'Rubik', sans-serif; }
+.keys-card h2 { margin: 0 0 10px; }
+.keys-card table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.keys-card td { padding: 6px 4px; border-bottom: 1px solid #f1f5f9; } .keys-card td:first-child { white-space: nowrap; width: 1%; padding-inline-end: 16px; }
+kbd { display: inline-block; min-width: 26px; text-align: center; padding: 2px 7px; border-radius: 7px; background: #eef2ff; border: 1px solid #c7d2fe; border-bottom-width: 3px; font-family: inherit; font-weight: 700; }
+.pause-ov { position: fixed; inset: 0; z-index: 90; background: rgba(15,10,40,.82); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 1.4rem; }
+.pause-ov div { font-size: 4rem; } .pause-ov b { font-size: 2rem; }
+
+/* ===== כל החידון בדף אחד: התשובות גלויות בשורה המקוצרת ===== */
+.q-item.collapsed .head { flex-wrap: wrap; }
+.q-sum { flex-wrap: wrap; }
+.q-sum-ans { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; margin-top: 5px; }
+.q-item:not(.collapsed) .q-sum-ans { display: none; }
+.q-chip { font-size: .82rem; padding: 2px 9px; border-radius: 999px; background: #f1f5f9; color: #334155; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; --c: #cbd5e1; }
+.q-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-inline-end: 5px; vertical-align: 1px; }
+.q-chip.o0 { --c: #e21b3c; } .q-chip.o1 { --c: #1368ce; } .q-chip.o2 { --c: #d89e00; } .q-chip.o3 { --c: #26890c; }
+.q-chip.o4 { --c: #8b5cf6; } .q-chip.o5 { --c: #db2777; } .q-chip.o6 { --c: #92400e; } .q-chip.o7 { --c: #475569; }
+.q-chip.right { background: #dcfce7; color: #166534; font-weight: 700; }
+.q-item.collapsed { padding: 8px 12px; margin-bottom: 6px; }
+
+/* כפתור פתיחה/סגירה של כל השאלות - צמוד לצד המסך, תמיד בהישג יד */
+.side-toggle { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 55; padding: 12px 14px 12px 16px !important; max-width: 110px; line-height: 1.25; white-space: normal; text-align: center; min-height: 0; border-radius: 14px 0 0 14px !important; background: linear-gradient(180deg, #7c3aed, #db2777) !important; color: #fff !important; font-weight: 800; font-size: .95rem; box-shadow: -4px 6px 18px rgba(0,0,0,.3) !important; letter-spacing: 1px; }
+.side-toggle:hover { padding-left: 22px !important; }
+body:not(.in-editor) .side-toggle { display: none; }

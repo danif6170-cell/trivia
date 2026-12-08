@@ -127,9 +127,11 @@ socket.on('connect', () => {
   if (saved) join(saved.code, saved.name);
 });
 
-let openTimer = null;
+let pausedNow = false, openTimer = null, qEnd = 0, qOpen = 0, qTotal = 20000;
+// המנחה הוסיף זמן לשאלה
+socket.on('time', t => { if (t && t.remainingMs >= 0) { const n = Date.now() + t.remainingMs; qTotal = Math.max(1000, qTotal + (n - qEnd)); qEnd = n; } });
 socket.on('question', q => {
-  show('v-q');
+  show('v-q'); pausedNow = false; $('pause-ov').classList.add('hidden');
   $('q-num').textContent = (q.type === 'poll' || q.asPoll ? '📊 סקר ' : 'שאלה ') + q.number + ' מתוך ' + q.count + (q.double ? ' · ⭐ ניקוד כפול' : '');
   $('q-text').textContent = q.text;
   const box = $('q-opts');
@@ -164,11 +166,13 @@ socket.on('question', q => {
   });
   clearTimeout(openTimer);
   if (openIn > 0) openTimer = setTimeout(() => { box.querySelectorAll('button').forEach(x => { x.disabled = false; }); box.classList.add('open'); $('q-wait').classList.add('hidden'); buzz(25); }, openIn);
-  const end = Date.now() + q.remainingMs;
+  qEnd = Date.now() + q.remainingMs; qOpen = Date.now() + openIn; qTotal = (q.time || 20) * 1000;
   clearInterval(timerInt);
   const tick = () => {
-    $('q-time').textContent = '⏱ ' + Math.min(q.time || 999, Math.max(0, Math.ceil((end - Date.now()) / 1000)));
-    document.body.style.setProperty('--p', Math.max(0, Math.min(1, (end - Date.now()) / ((q.time || 20) * 1000))));
+    if (pausedNow) return;
+    const now = Date.now();
+    $('q-time').textContent = '⏱ ' + (now < qOpen ? Math.round(qTotal / 1000) : Math.max(0, Math.ceil((qEnd - now) / 1000)));
+    document.body.style.setProperty('--p', Math.max(0, Math.min(1, (qEnd - now) / qTotal)));
   };
   tick();
   timerInt = setInterval(tick, 250);
@@ -187,6 +191,15 @@ $('q-num-in').addEventListener('keydown', e => { if (e.key === 'Enter') sendNumb
 
 socket.on('watching', w => showStatus('👀', 'את/ה צופה במשחק', 'שאלה ' + w.number + ' מתוך ' + w.count + ': ' + w.text, 'במשחק הדחה - ממשיכים לצפות במסך'));
 socket.on('pause', p => {
+  pausedNow = !!p.on;
+  const inQ = !$('v-q').classList.contains('hidden');
+  if (inQ) { // באמצע שאלה: השאלה נשארת מתחת, רק השעון עוצר
+    $('pause-ov').classList.toggle('hidden', !p.on);
+    $('pause-ov-msg').textContent = p.message || 'הפסקה קצרה';
+    if (p.on) buzz(80);
+    return;
+  }
+  $('pause-ov').classList.add('hidden');
   if (p.on) { showStatus('☕', 'הפסקה', p.message || 'חוזרים בעוד כמה דקות'); buzz(80); }
   else if (!$('v-res').classList.contains('hidden') && $('res-icon').textContent === '☕') showStatus('⏳', 'ממשיכים!', 'מחכים לשאלה הבאה');
 });
