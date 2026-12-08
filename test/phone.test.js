@@ -294,3 +294,21 @@ test('server restart mid-game: open games are restored for host, players and a c
     assert.equal(await ctx2.store.getLive(code), null);
   } finally { if (ctx2) await ctx2.close(); }
 });
+
+test('phone: a player the host added with a phone number joins as that player when calling', async () => {
+  const ctx = await start();
+  try {
+    const { host, code } = await hostGame(ctx, [Q(1)]);
+    const add = await new Promise(r => host.emit('host:addPlayer', { name: 'סבא משה', tel: '052-111-2233' }, r));
+    assert.equal(add.ok, true);
+    assert.equal(add.players[0].tel, '0521112233');
+    assert.match((await new Promise(r => host.emit('host:addPlayer', { name: 'אחר', tel: '0521112233' }, r))).error, /כבר שייך/);
+    const c = call(ctx, '+972521112233');
+    await c.send();
+    assert.match(await c.answer(code), /הצטרפתם למשחק/);
+    await sleep(50);
+    assert.deepEqual(host.players.map(p => [p.name, p.phone]), [['סבא משה', true]], 'same player, the name the host gave');
+    const list = (await new Promise(r => host.emit('host:players', {}, r))).players;
+    assert.equal(list.length, 1); assert.equal(list[0].manual, false);
+  } finally { await ctx.close(); }
+});

@@ -1779,7 +1779,8 @@ function renderManage() {
     const top = el('div', 'mp-top');
     const nm = el('span', 'mp-name', p.rank + '. ' + (p.emoji ? p.emoji + ' ' : '') + p.name);
     const badges = el('span', 'mp-badges');
-    if (p.manual) badges.appendChild(el('span', 'mp-badge', '✍️ ידני'));
+    if (p.manual && p.tel) badges.appendChild(el('span', 'mp-badge', '📞 ' + p.tel + ' · ממתין לשיחה'));
+    else if (p.manual) badges.appendChild(el('span', 'mp-badge', '✍️ ידני'));
     else if (p.phone) badges.appendChild(el('span', 'mp-badge', '📞'));
     if (!p.online && !p.manual) badges.appendChild(el('span', 'mp-badge gray', 'מנותק'));
     if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
@@ -1793,6 +1794,7 @@ function renderManage() {
     const acts = el('div', 'mp-acts');
     const btn = (t, title, fn, cls) => { const b = el('button', 'small ' + (cls || 'secondary'), t); b.type = 'button'; b.title = title; b.onclick = fn; acts.appendChild(b); return b; };
     btn('✏️', 'שינוי שם', async () => { const n = prompt('שם חדש ל' + p.name + ':', p.name); if (n && n.trim() !== p.name) await mAct('host:renamePlayer', { name: p.name, newName: n }); });
+    if (p.manual) btn('📞', p.tel ? 'שינוי מספר הטלפון' : 'הוספת מספר טלפון - כשיתקשר ייכנס לשחקן הזה', async () => { const t = prompt('מספר הטלפון של ' + p.name + ' (ריק = בלי מספר):', p.tel || ''); if (t !== null) await mAct('host:setTel', { name: p.name, tel: t.trim() }); });
     btn('+100', 'הוספת 100 נקודות', () => mAct('host:adjustScore', { name: p.name, delta: 100 }));
     btn('−100', 'הורדת 100 נקודות', () => mAct('host:adjustScore', { name: p.name, delta: -100 }));
     btn('±', 'שינוי ניקוד בכמות אחרת', async () => { const d = prompt('כמה נקודות להוסיף ל' + p.name + '? (מספר שלילי מוריד)', '500'); if (d !== null && Number(d)) await mAct('host:adjustScore', { name: p.name, delta: Number(d) }); });
@@ -1828,13 +1830,21 @@ function renderManage() {
 }
 $('manage-btn').onclick = () => openManage();
 $('mp-close').onclick = () => openManage(false);
+// לחיצה מחוץ לחלון סוגרת אותו (גם את חלון ההגדרות)
+document.addEventListener('pointerdown', e => {
+  for (const [panel, btnId] of [['manage-panel', 'manage-btn'], ['live-panel', 'live-btn']]) {
+    const p = $(panel);
+    if (!p.classList.contains('hidden') && !p.contains(e.target) && !e.target.closest('#' + btnId) && !e.target.closest('dialog')) p.classList.add('hidden');
+  }
+});
 $('mp-search').oninput = renderManage;
 $('mp-add').onsubmit = async e => {
   e.preventDefault();
   const name = $('mp-name').value.trim(); if (!name) return;
   const t = $('mp-team').value;
-  const r = await mAct('host:addPlayer', { name, team: t === '' ? undefined : Number(t) });
-  if (r.ok) { $('mp-name').value = ''; toast('נוסף: ' + name); }
+  const tel = $('mp-tel').value.trim();
+  const r = await mAct('host:addPlayer', { name, tel: tel || undefined, team: t === '' ? undefined : Number(t) });
+  if (r.ok) { $('mp-name').value = ''; $('mp-tel').value = ''; toast('נוסף: ' + name + (tel ? ' (יתחבר כשיתקשר מ-' + tel + ')' : '')); }
 };
 
 // שם של מי שענה עף באוויר על המסך
@@ -2235,7 +2245,7 @@ document.addEventListener('keydown', e => {
   if (!['v-lobby', 'v-q', 'v-rev', 'v-slide', 'v-end'].includes(view)) return;
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) || $('ai-dialog').open) return;
   const k = e.key;
-  if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); $('keys-help').classList.add('hidden'); $('live-panel').classList.add('hidden'); return; }
+  if (k === 'Escape') { toggleTop(false); $('draw-overlay').classList.add('hidden'); $('keys-help').classList.add('hidden'); $('live-panel').classList.add('hidden'); $('manage-panel').classList.add('hidden'); return; }
   if ((k === 'u' || k === 'U' || k === 'ו') && !$('manage-btn').classList.contains('hidden')) { openManage(); return; }
   if ((k === 'E' || k === 'ק') && e.shiftKey && !$('end-anytime').classList.contains('hidden')) { endAnytime(); return; }
   if ((k === 'm' || k === 'M' || k === 'צ') && MUSIC_FOR[view]) { Music.toggleMute(); renderMusicCtl(); return; }

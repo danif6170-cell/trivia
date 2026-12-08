@@ -720,7 +720,8 @@ body.theme-show .join-banner { color: #ffd54a; }
 @keyframes mpIn { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
 .mp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mp-head h2 { margin: 0; font-size: 1.3rem; color: #1f1a3d; }
-.mp-add { display: flex; gap: 8px; margin: 12px 0 4px; }
+.mp-add { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+#mp-tel { flex: 0 1 150px; }
 .mp-add input { flex: 1; }
 .mp-add select { width: auto; }
 .mp-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
