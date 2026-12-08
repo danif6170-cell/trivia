@@ -60,6 +60,7 @@
     <button type="button" class="nav-link" data-go="v-media">🖼️ ספריית מדיה</button>
     <button type="button" class="nav-link" data-go="v-contacts">📇 ניהול רשימת שחקנים</button>
     <button type="button" class="nav-link hidden" data-go="v-users" id="nav-users">👥 משתמשים</button>
+    <button type="button" class="nav-link" id="nav-keys">⌨️ ניהול המשחק - קיצורים</button>
     <span class="nav-spacer"></span>
     <span class="save-state" id="save-state"></span>
     <span class="nav-user" id="nav-user"></span>
@@ -431,7 +432,6 @@
 
 <!-- ===== לובי ===== -->
 <div id="v-lobby" class="wrap center game-view hidden">
-  <button class="corner secondary small fs-btn" title="מסך מלא (F)">⛶ מסך מלא</button>
   <h1 id="lobby-title"></h1>
   <div class="lobby-grid" id="lobby-grid">
     <!-- טלפון כשר: הדרך הראשית להצטרף -->
@@ -578,9 +578,13 @@
     <button type="button" id="robot-hold" class="robot-hold" title="עצירה / המשך של המנחה הרובוט">⏸ עצירה</button>
   </div>
 </div>
-<button type="button" id="manage-btn" class="manage-btn hidden" title="ניהול משתתפים (U)">👥 משתתפים</button>
-<button type="button" id="live-btn" class="manage-btn live-btn hidden" title="הגדרות בזמן המשחק (S)">⚙️ הגדרות</button>
-<button type="button" id="keys-btn" class="manage-btn keys-btn hidden" title="קיצורי מקלדת (?)">⌨️</button>
+<div id="game-toolbar" class="game-toolbar hidden" role="toolbar" aria-label="ניהול המשחק">
+  <button type="button" class="fs-btn tb-btn" title="מסך מלא (F)">⛶ מסך מלא</button>
+  <button type="button" id="live-btn" class="tb-btn hidden" title="הגדרות בזמן המשחק (S)">⚙️ הגדרות</button>
+  <button type="button" id="manage-btn" class="tb-btn hidden" title="ניהול משתתפים (U)">👥 משתתפים</button>
+  <button type="button" id="keys-btn" class="tb-btn hidden" title="קיצורי מקלדת (?)">⌨️ קיצורים</button>
+  <button type="button" id="end-anytime" class="tb-btn tb-end hidden" title="סיום המשחק עכשיו והצגת המנצחים (Shift+E)">⏹ סיום משחק</button>
+</div>
 <div id="code-badge" class="code-badge hidden" aria-hidden="true"></div>
 <aside id="live-panel" class="manage-panel hidden" aria-label="הגדרות בזמן המשחק">
   <div class="mp-head"><h2>⚙️ הגדרות בזמן המשחק</h2><button type="button" id="lp-close" class="secondary small shrink" aria-label="סגירה">✕</button></div>
@@ -611,19 +615,34 @@
 </aside>
 <div id="keys-help" class="keys-help hidden" role="dialog" aria-label="קיצורי מקלדת">
   <div class="keys-card">
-    <h2>⌨️ שליטה במקלדת</h2>
+    <h2>⌨️ ניהול המשחק - כל הקיצורים</h2>
+    <h3>🎮 בזמן המשחק</h3>
     <table>
       <tr><td><kbd>←</kbd> / <kbd>Enter</kbd></td><td>קדימה: התחלה, חשיפת תשובה, שאלה הבאה</td></tr>
-      <tr><td><kbd>→</kbd></td><td>אחורה: חזרה לשאלה הקודמת (הניקוד שלה מתבטל ונשאלת מחדש)</td></tr>
+      <tr><td><kbd>→</kbd></td><td>אחורה: חזרה לשאלה הקודמת (התשובות שלה מתבטלות והיא נשאלת מחדש)</td></tr>
       <tr><td><kbd>רווח</kbd></td><td>עצירה / המשך (גם באמצע שאלה - השעון נעצר)</td></tr>
       <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>הוספה / הורדה של 10 שניות לשאלה</td></tr>
       <tr><td><kbd>S</kbd></td><td>הגדרות בזמן המשחק</td></tr>
       <tr><td><kbd>U</kbd></td><td>ניהול משתתפים</td></tr>
       <tr><td><kbd>T</kbd></td><td>מסך המובילים</td></tr>
+      <tr><td><kbd>B</kbd></td><td>הפסקה עם הודעה (בין שאלות)</td></tr>
+      <tr><td><kbd>N</kbd></td><td>הערות למנחה (אם כתבת לשאלה)</td></tr>
+      <tr><td><kbd>P</kbd></td><td>עצירה / המשך של המעבר האוטומטי</td></tr>
       <tr><td><kbd>M</kbd></td><td>השתקת מוזיקה</td></tr>
       <tr><td><kbd>F</kbd></td><td>מסך מלא</td></tr>
-      <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>סיום המשחק</td></tr>
-      <tr><td><kbd>?</kbd></td><td>החלון הזה</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>E</kbd></td><td>סיום המשחק והצגת המנצחים</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>סגירת חלון פתוח</td></tr>
+      <tr><td><kbd>?</kbd></td><td>הרשימה הזו</td></tr>
+    </table>
+    <h3>🎨 בתצוגה מקדימה של עיצובים</h3>
+    <table>
+      <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>העיצוב הבא / הקודם</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>בחירת העיצוב</td></tr>
+    </table>
+    <h3>💬 בצ'אט עם העוזר</h3>
+    <table>
+      <tr><td><kbd>Enter</kbd></td><td>שליחה</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>שורה חדשה</td></tr>
     </table>
     <button type="button" id="keys-close">סגירה</button>
   </div>
@@ -644,7 +663,6 @@
   <p id="mp-err" class="err"></p>
   <div id="mp-list" class="mp-list"></div>
 </aside>
-<button type="button" id="end-anytime" class="end-anytime hidden" title="סיום המשחק עכשיו והצגת המנצחים (Shift+E)">⏹ סיום משחק</button>
 <div id="music-ctl" class="music-ctl hidden">
   <button type="button" id="music-mute" title="השתקה / הפעלה של המוזיקה (M)" aria-label="השתקת מוזיקה">🎵</button>
   <input type="range" id="music-vol" min="0" max="100" aria-label="עוצמת מוזיקה">

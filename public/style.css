@@ -1049,3 +1049,13 @@ body.previewing > .wrap:not(.theme-preview), body.previewing .chat-fab, body.pre
 .game-view .opts, body.themed .game-view .opts { row-gap: clamp(24px, 5vh, 46px); column-gap: clamp(18px, 2.4vw, 34px); }
 .game-view .opts.many, body.themed .game-view .opts.many { row-gap: clamp(16px, 3vh, 30px); }
 .phone .opts, body.themed .phone .opts { row-gap: 16px; }
+
+/* ===== סרגל ניהול המשחק למעלה ===== */
+.game-toolbar { position: fixed; top: 10px; left: 12px; z-index: 66; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; max-width: calc(100vw - 330px); }
+.game-toolbar .tb-btn { position: static; min-height: 0; padding: 6px 13px; font-size: .88rem; border-radius: 999px; background: rgba(255,255,255,.88) !important; color: #1f1a3d !important; box-shadow: 0 6px 16px -8px rgba(0,0,0,.55) !important; border: 1px solid rgba(255,255,255,.7); opacity: .82; font-weight: 700; }
+.game-toolbar .tb-btn:hover, .game-toolbar .tb-btn:focus-visible { opacity: 1; }
+.game-toolbar .tb-end { background: rgba(224,27,56,.9) !important; color: #fff !important; }
+.game-toolbar .hidden { display: none !important; }
+.keys-card { max-height: calc(100vh - 40px); overflow-y: auto; }
+.keys-card h3 { margin: 14px 0 4px; font-size: 1.05rem; color: #6d28d9; }
+body:has(#game-toolbar:not(.hidden)) .game-view { padding-top: 50px; }

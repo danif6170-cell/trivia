@@ -147,6 +147,7 @@ function show(v) {
   $('end-anytime').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
   $('manage-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
   $('live-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
+  $('game-toolbar').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide', 'v-end'].includes(v));
   $('keys-btn').classList.toggle('hidden', !['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v));
   if (!['v-lobby', 'v-q', 'v-rev', 'v-slide'].includes(v)) $('live-panel').classList.add('hidden');
   // הקוד (והטלפון) בקטן בפינה לאורך כל המשחק
@@ -1942,6 +1943,9 @@ $('live-btn').onclick = () => openLive();
 $('lp-close').onclick = () => openLive(false);
 $('keys-btn').onclick = () => $('keys-help').classList.toggle('hidden');
 $('keys-close').onclick = () => $('keys-help').classList.add('hidden');
+$('nav-keys').onclick = () => $('keys-help').classList.remove('hidden');
+$('keys-help').addEventListener('click', e => { if (e.target === $('keys-help')) $('keys-help').classList.add('hidden'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('keys-help').classList.contains('hidden')) $('keys-help').classList.add('hidden'); });
 // אחורה: מתחילים שוב את השאלה הקודמת
 function goBack() {
   if (!socket || !game || view === 'v-lobby' || view === 'v-end') return;
