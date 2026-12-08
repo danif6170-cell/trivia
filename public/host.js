@@ -60,6 +60,44 @@ function applyTheme(name) {
   document.body.classList.remove('themed', ...THEMES.map(t => 'theme-' + t[0]));
   if (name && name !== 'modern') document.body.classList.add('themed', 'theme-' + name);
 }
+// ---- תצוגה מקדימה: שאלה לדוגמה בכל ערכת עיצוב ----
+let tpIndex = 0, tpReveal = false, tpBefore = null;
+function themePreview(i) {
+  tpIndex = (i + THEMES.length) % THEMES.length;
+  const [id, label] = THEMES[tpIndex];
+  applyTheme(id);
+  $('tp-name').textContent = label + ((quiz.theme || 'modern') === id ? ' (נבחר)' : '');
+  renderOpts($('tp-opts'), ['חמישה', 'ארבעה', 'שישה', 'שבעה'], tpReveal ? 0 : undefined);
+  $('tp-split').classList.toggle('hidden', !tpReveal);
+  $('tp-mode').textContent = tpReveal ? '❓ חזרה לשאלה' : '👁 הצגת התשובה';
+  $('tp-timer').classList.toggle('hidden', tpReveal);
+}
+function openThemePreview(startId) {
+  tpBefore = document.body.className;
+  tpReveal = false;
+  $('theme-preview').classList.remove('hidden');
+  document.body.classList.add('previewing');
+  themePreview(Math.max(0, THEMES.findIndex(t => t[0] === (startId || quiz.theme || 'modern'))));
+}
+function closeThemePreview() {
+  $('theme-preview').classList.add('hidden');
+  if (tpBefore !== null) document.body.className = tpBefore;
+  document.body.classList.remove('previewing');
+}
+$('theme-preview-btn').onclick = () => openThemePreview();
+$('tp-prev').onclick = () => themePreview(tpIndex - 1);
+$('tp-next').onclick = () => themePreview(tpIndex + 1);
+$('tp-mode').onclick = () => { tpReveal = !tpReveal; themePreview(tpIndex); };
+$('tp-close').onclick = closeThemePreview;
+$('tp-pick').onclick = () => { quiz.theme = THEMES[tpIndex][0]; markDirty(); renderThemePicker(); closeThemePreview(); toast('נבחר: ' + THEMES[tpIndex][1]); };
+document.addEventListener('keydown', e => {
+  if ($('theme-preview').classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeThemePreview();
+  else if (e.key === 'ArrowLeft') themePreview(tpIndex + 1);
+  else if (e.key === 'ArrowRight') themePreview(tpIndex - 1);
+  else if (e.key === 'Enter') $('tp-pick').click();
+});
+
 function renderThemePicker() {
   const box = $('theme-picker'); box.innerHTML = '';
   const cur = quiz.theme || 'modern';
@@ -69,6 +107,10 @@ function renderThemePicker() {
     for (const x of c.slice(1)) { const i = el('i'); i.style.background = x; sw.appendChild(i); }
     b.append(sw, document.createTextNode(label));
     b.onclick = () => { quiz.theme = id; markDirty(); renderThemePicker(); };
+    // עין קטנה: תצוגה מקדימה של העיצוב הזה
+    const eye = el('span', 'theme-eye', '👁'); eye.title = 'תצוגה מקדימה'; eye.setAttribute('role', 'button');
+    eye.onclick = e => { e.stopPropagation(); openThemePreview(id); };
+    b.appendChild(eye);
     box.appendChild(b);
   }
 }

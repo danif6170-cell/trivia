@@ -120,6 +120,7 @@
       </div>
       <h3 class="settings-h">🎨 עיצוב מסך המשחק והטלפונים</h3>
       <div class="theme-picker" id="theme-picker"></div>
+      <button type="button" class="secondary shrink" id="theme-preview-btn" style="margin-top:8px">👁 תצוגה מקדימה של כל העיצובים</button>
       <div class="row settings" style="margin-top:10px;align-items:flex-end">
         <div>
           <label for="music-style">🎵 מוזיקת רקע (בלי שירה - קצב בלובי, מתח בזמן שאלה, חגיגה בסוף)</label>
@@ -663,6 +664,25 @@
     <button id="end-cert" class="secondary">🏅 תעודות למנצחים</button>
     <button class="secondary draw-btn">🎁 הגרלת פרס</button>
     <button id="end-back" class="secondary">חזרה לעורך</button>
+  </div>
+</div>
+
+<!-- ===== תצוגה מקדימה של ערכת עיצוב: שאלה לדוגמה ===== -->
+<div id="theme-preview" class="theme-preview hidden" role="dialog" aria-label="תצוגה מקדימה של עיצוב">
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="tp-bar">
+    <button type="button" class="tp-nav" id="tp-prev" title="הקודם">→</button>
+    <b id="tp-name"></b>
+    <button type="button" class="tp-nav" id="tp-next" title="הבא">←</button>
+    <button type="button" id="tp-pick">✓ לבחור את העיצוב הזה</button>
+    <button type="button" class="secondary" id="tp-mode" title="שאלה / חשיפת תשובה">👁 הצגת התשובה</button>
+    <button type="button" class="secondary" id="tp-close">✕ סגירה</button>
+  </div>
+  <div class="wrap game-view tp-screen">
+    <div class="topbar"><span>שאלה 3 / 10</span><div class="timer" id="tp-timer">15</div><span>ענו: <b>12</b> / <b>20</b></span></div>
+    <div class="q-text">כמה ספרים יש בחמשה חומשי תורה?</div>
+    <div class="opts" id="tp-opts"></div>
+    <div class="split hidden" id="tp-split"><div class="split-bar"><div class="split-right" style="width:65%">✓ 65%</div><div class="split-wrong">35% ✗</div></div><div class="split-labels"><span>צדקו</span><span>טעו</span></div></div>
   </div>
 </div>
 
