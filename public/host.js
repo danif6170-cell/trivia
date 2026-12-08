@@ -1952,6 +1952,15 @@ $('live-btn').onclick = () => openLive();
 $('lp-close').onclick = () => openLive(false);
 $('keys-btn').onclick = () => $('keys-help').classList.toggle('hidden');
 $('keys-close').onclick = () => $('keys-help').classList.add('hidden');
+// הגדרות החידון נפתחות מהשורה העליונה
+$('nav-settings').onclick = () => {
+  const box = $('settings-box');
+  if (!$('v-edit').classList.contains('hidden') && box.open) { box.open = false; return; }
+  const b = document.querySelector('.nav-link[data-go="v-edit"]'); if (b && $('v-edit').classList.contains('hidden')) b.click();
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+};
+$('settings-box').addEventListener('toggle', () => $('nav-settings').classList.toggle('on', $('settings-box').open));
 $('nav-keys').onclick = () => $('keys-help').classList.remove('hidden');
 $('keys-help').addEventListener('click', e => { if (e.target === $('keys-help')) $('keys-help').classList.add('hidden'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('keys-help').classList.contains('hidden')) $('keys-help').classList.add('hidden'); });

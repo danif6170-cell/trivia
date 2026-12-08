@@ -1059,3 +1059,9 @@ body:has(#game-toolbar:not(.hidden)) .game-view { padding-top: 50px; }
 .pw-ask-card input { padding: 10px 12px; border-radius: 10px; border: 1px solid #c9c3e6; font-size: 1rem; }
 .pw-ask-row { display: flex; gap: 8px; }
 .pw-ask-row button { flex: 1; }
+
+/* הגדרות החידון עברו לשורה העליונה: בתוך העורך מוצגות רק כשפתוחות */
+#settings-box:not([open]) { display: none; }
+#settings-box[open] { scroll-margin-top: 130px; }
+#settings-box > summary { list-style: none; }
+.nav-link.on { background: rgba(139,92,246,.35); }
