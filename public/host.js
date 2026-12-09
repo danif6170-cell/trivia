@@ -773,15 +773,26 @@ $('music-style').onchange = e => { quiz.music = e.target.value; markDirty(); };
 // ---- מוזיקה משלי ----
 const MY_MUSIC = [['lobby', '🎉 לובי (עד שמתחילים)'], ['question', '⏳ זמן השאלה (מתח)'], ['reveal', '✅ אחרי התשובה / המתנה'], ['end', '🏆 סיום וחלוקת פרסים']];
 let myMusicAudio = null;
+// שמות הקבצים המקוריים ואורכם (מספריית המדיה) - כדי שיופיע שם השיר ולא קוד מוזר
+let mediaByUrl = {}, mediaByUrlLoaded = false;
+function loadMediaNames() {
+  if (mediaByUrlLoaded) return; mediaByUrlLoaded = true;
+  api('GET', '/api/media').then(items => { items.forEach(m => { mediaByUrl[m.url] = m; }); if (quiz) renderMyMusic(); }).catch(() => { mediaByUrlLoaded = false; });
+}
 function renderMyMusic() {
   const box = $('my-music'); if (!box) return; box.innerHTML = '';
+  loadMediaNames();
   quiz.musicFiles = quiz.musicFiles || {};
   for (const [slot, label] of MY_MUSIC) {
     const row = el('div', 'mm-row');
     row.appendChild(el('span', 'mm-label', label));
     const url = quiz.musicFiles[slot];
-    const name = el('span', 'mm-name', url ? '🎵 ' + decodeURIComponent(url.split('/').pop()).replace(/\.[a-z0-9]+$/i, '').slice(0, 40) : 'מוזיקה של המערכת');
+    const info = url && mediaByUrl[url];
+    const dur = info && info.duration ? ' · ' + Math.floor(info.duration / 60) + ':' + String(Math.round(info.duration % 60)).padStart(2, '0') : '';
+    const nm = info && info.name ? info.name.replace(/\.[a-z0-9]+$/i, '') : url ? decodeURIComponent(url.split('/').pop()).replace(/\.[a-z0-9]+$/i, '') : '';
+    const name = el('span', 'mm-name', url ? '🎵 ' + nm.slice(0, 50) + dur : 'מוזיקה של המערכת');
     if (!url) name.classList.add('muted');
+    if (info && !info.duration) { name.textContent += ' ⚠️ (נראה שהקובץ ריק - כדאי להעלות שוב)'; name.style.color = '#b45309'; }
     row.appendChild(name);
     const up = el('button', 'small secondary', url ? '🔄 החלפה' : '⬆️ העלאה'); up.type = 'button';
     up.onclick = () => {
@@ -791,7 +802,7 @@ function renderMyMusic() {
         up.disabled = true; up.textContent = 'מעלה... 0%';
         try {
           const m = await uploadFile(file, p => { up.textContent = 'מעלה... ' + Math.round(p * 100) + '%'; });
-          quiz.musicFiles[slot] = m.url; markDirty(); toast('המוזיקה נשמרה: ' + label);
+          quiz.musicFiles[slot] = m.url; mediaByUrl[m.url] = m; markDirty(); toast('המוזיקה נשמרה: ' + label);
         } catch (e) { toast(e.message, 6000); }
         renderMyMusic();
       };
