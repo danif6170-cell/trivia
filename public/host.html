@@ -659,6 +659,13 @@
     <select id="mp-team" class="hidden" aria-label="קבוצה"></select>
     <button type="submit" class="shrink">➕ הוספה</button>
   </form>
+  <form id="mp-plant" class="mp-add mp-plant hidden">
+    <input id="pl-name" maxlength="20" placeholder="🎁 שם" aria-label="שם">
+    <input id="pl-tel" maxlength="20" dir="ltr" inputmode="tel" placeholder="טלפון" aria-label="טלפון">
+    <button type="submit" class="shrink">✔</button>
+    <button type="button" id="pl-off" class="secondary shrink hidden">✕</button>
+    <span id="pl-cur" class="hint"></span>
+  </form>
   <p class="hint">עם מספר טלפון: כשהוא יתקשר למשחק הוא ייכנס בשם שכתבת. בלי מספר: אתה עונה במקומו בזמן השאלה. אפשר גם לענות במקום מי שהטלפון שלו כבה.</p>
   <input id="mp-search" placeholder="🔍 חיפוש" aria-label="חיפוש משתתף">
   <p id="mp-err" class="err"></p>

@@ -617,3 +617,30 @@ test('one active game per user: a new game closes the previous one; admin can al
     assert.equal(got, false, 'previous game stays open');
   } finally { await ctx.close(); }
 });
+
+test('surprise winner (hidden): always counted correct at a natural time and ranked first, in both ranking modes', async () => {
+  for (const extra of [{}, { rankBy: 'score', showScore: true }]) {
+    const ctx = await start();
+    try {
+      const { host, code } = await game(ctx, { scoring: 'speed', ...extra, questions: [{ text: 'ש1', options: ['א', 'ב'], correct: 0, time: 20 }, { text: 'ש2', options: ['א', 'ב'], correct: 1, time: 20 }] });
+      const a = await join(ctx, code, 'אבי'), groom = await join(ctx, code, 'החתן');
+      const r0 = await emit(host, 'host:plant', { name: 'החתן' });
+      assert.equal(r0.players.find(p => p.name === 'החתן').plant, 1);
+      assert.ok(!(await emit(host, 'host:plant', { name: '' })).players, 'name required');
+      for (const right of [0, 1]) {
+        const q = once(host, 'question'); host.emit('host:next'); await q;
+        a.emit('player:answer', { choice: right }); groom.emit('player:answer', { choice: 1 - right });
+        const res = once(groom, 'result'); const rev = once(host, 'reveal'); host.emit('host:reveal'); await rev;
+        assert.equal((await res).correct, true, 'the groom hears he was right');
+      }
+      const list = (await emit(host, 'host:players', {})).players;
+      assert.equal(list[0].name, 'החתן', 'groom first');
+      assert.equal(list[1].name, 'אבי');
+      // אפשר גם ליצור שחקן חדש עם טלפון, ולבטל
+      const r1 = await emit(host, 'host:plant', { name: 'דוד', tel: '0501234567' });
+      assert.ok(r1.players.find(p => p.name === 'דוד' && p.plant && p.tel));
+      const r2 = await emit(host, 'host:plant', { off: true });
+      assert.ok(!r2.players.some(p => p.plant));
+    } finally { await ctx.close(); }
+  }
+});

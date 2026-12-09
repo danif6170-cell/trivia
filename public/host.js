@@ -401,7 +401,7 @@ function convertType(q, type) {
 const isAdminUser = () => !!(status.user && status.user.role === 'admin');
 const calibOn = () => sessionStorage.getItem('calib') === '1' && (isAdminUser() || sessionStorage.getItem('calibUser') === String(status.user && status.user.id));
 async function toggleCalib() {
-  if (calibOn()) { sessionStorage.setItem('calib', '0'); toast('·', 1200); if (quiz) renderQuestions(); return; }
+  if (calibOn()) { sessionStorage.setItem('calib', '0'); toast('·', 1200); if (quiz) renderQuestions(); if (manageData) renderManage(); return; }
   if (!isAdminUser()) {
     const pw = await askPassword();
     if (pw == null) return;
@@ -409,7 +409,7 @@ async function toggleCalib() {
     if (!r.ok) { toast(r.j.error || 'סיסמה שגויה', 2000); return; }
     sessionStorage.setItem('calibUser', String(status.user.id));
   }
-  sessionStorage.setItem('calib', '1'); toast('⚙️', 1200); if (quiz) renderQuestions();
+  sessionStorage.setItem('calib', '1'); toast('⚙️', 1200); if (quiz) renderQuestions(); if (manageData) renderManage();
 }
 function askPassword() {
   return new Promise(resolve => {
@@ -1832,6 +1832,12 @@ function mAct(ev, payload) {
     resolve(r || {});
   }));
 }
+$('mp-plant').onsubmit = async e => {
+  e.preventDefault();
+  const r = await mAct('host:plant', { name: $('pl-name').value.trim(), tel: $('pl-tel').value.trim() });
+  if (!r.error) { $('pl-name').value = ''; $('pl-tel').value = ''; }
+};
+$('pl-off').onclick = () => mAct('host:plant', { off: true });
 function renderManage() {
   if (!manageData) return;
   const list = manageData.players, q = lastQuestion, inQ = view === 'v-q' && q;
@@ -1842,6 +1848,11 @@ function renderManage() {
     ts.innerHTML = '<option value="">🎲 קבוצה אוטומטית</option>' + gameSettings.teamNames.map((n, i) => '<option value="' + i + '"></option>').join('');
     gameSettings.teamNames.forEach((n, i) => { ts.options[i + 1].textContent = n; });
   }
+  // ⚙️ כיול: הזוכה המופתע (מוצג רק כשהכיול פתוח)
+  const plant = list.find(p => p.plant);
+  $('mp-plant').classList.toggle('hidden', !calibOn());
+  $('pl-cur').textContent = plant ? '🎁 ' + plant.name : '';
+  $('pl-off').classList.toggle('hidden', !plant);
   const f = $('mp-search').value.trim();
   const box = $('mp-list'); box.innerHTML = '';
   if (!list.length) box.appendChild(el('p', 'hint', 'אין עדיין משתתפים'));
@@ -1856,6 +1867,7 @@ function renderManage() {
     else if (p.phone) badges.appendChild(el('span', 'mp-badge', '📞'));
     if (!p.online && !p.manual) badges.appendChild(el('span', 'mp-badge gray', 'מנותק'));
     if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
+    if (p.plant && calibOn()) badges.appendChild(el('span', 'mp-badge', '🎁'));
     if (inQ) badges.appendChild(el('span', 'mp-badge ' + (p.answered ? 'green' : 'gray'), p.answered ? '✓ ענה' : 'עוד לא ענה'));
     top.append(nm, badges, el('span', 'mp-score', p.score));
     if (p.joinedAt) {

@@ -1065,3 +1065,4 @@ body:has(#game-toolbar:not(.hidden)) .game-view { padding-top: 50px; }
 #settings-box[open] { scroll-margin-top: 130px; }
 #settings-box > summary { list-style: none; }
 .nav-link.on { background: rgba(139,92,246,.35); }
+.mp-plant { border: 1px dashed #c4b5fd; border-radius: 10px; padding: 6px; margin-top: 6px; align-items: center; }
