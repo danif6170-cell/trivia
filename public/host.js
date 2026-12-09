@@ -14,6 +14,7 @@ function syncMusic(v) {
   $('music-ctl').classList.toggle('hidden', !inGame || (gameSettings.music || 'pop') === 'off');
   if (!inGame) { if (!musicPreview) Music.stop(); return; }
   clearTimeout(musicPreview); musicPreview = null;
+  if (typeof myMusicAudio !== 'undefined' && myMusicAudio) { myMusicAudio.pause(); myMusicAudio._stopped = true; }
   Music.setStyle(gameSettings.music || 'pop');
   Music.setCustom(gameSettings.musicFiles || {});
   const paused = !$('pause-overlay').classList.contains('hidden');
@@ -799,12 +800,20 @@ function renderMyMusic() {
     row.appendChild(up);
     if (url) {
       const pl = el('button', 'small secondary', '▶'); pl.type = 'button'; pl.title = 'השמעה';
+      if (myMusicAudio && myMusicAudio._url === url && !myMusicAudio.paused) pl.textContent = '⏸';
       pl.onclick = () => {
-        if (myMusicAudio && !myMusicAudio.paused) { myMusicAudio.pause(); pl.textContent = '▶'; return; }
-        if (myMusicAudio) myMusicAudio.pause();
-        myMusicAudio = new Audio(url); myMusicAudio.play().catch(() => {}); pl.textContent = '⏸';
-        setTimeout(() => { if (myMusicAudio) myMusicAudio.pause(); pl.textContent = '▶'; }, 20000);
+        const same = myMusicAudio && myMusicAudio._url === url;
+        if (myMusicAudio) { myMusicAudio.pause(); clearTimeout(myMusicAudio._t); }
+        document.querySelectorAll('#my-music .mm-play').forEach(b => { b.textContent = '▶'; });
+        if (same && !myMusicAudio._stopped) { myMusicAudio._stopped = true; return; }   // לחיצה שנייה על אותו שיר - עצירה
+        Music.stop();
+        const a = new Audio(url); a._url = url; myMusicAudio = a;
+        pl.textContent = '⏳';
+        a.play().then(() => { pl.textContent = '⏸'; }).catch(err => { pl.textContent = '▶'; toast('לא הצלחתי להשמיע את הקובץ: ' + (err && err.message || ''), 5000); });
+        a.onended = () => { pl.textContent = '▶'; a._stopped = true; };
+        a._t = setTimeout(() => { a.pause(); a._stopped = true; pl.textContent = '▶'; }, 30000);
       };
+      pl.classList.add('mm-play');
       const rm = el('button', 'small danger', '✕'); rm.type = 'button'; rm.title = 'חזרה למוזיקה של המערכת';
       rm.onclick = () => { delete quiz.musicFiles[slot]; markDirty(); renderMyMusic(); };
       row.append(pl, rm);
