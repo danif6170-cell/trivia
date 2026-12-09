@@ -5,22 +5,37 @@
 const Music = (() => {
   let ctx = null, master = null, out = null, noise = null;
   let timer = null, mode = null, style = 'pop', step = 0, nextTime = 0, intensity = 0;
+  const stepOf = {};   // המוזיקה הממוחשבת: כל מצב ממשיך מהתיבה שבה עצר
   let volume = 0.5, muted = false;
   // מוזיקה משלי: קובץ לכל מצב (לובי / זמן שאלה / חשיפה / סיום). כשיש קובץ - הוא מתנגן במקום המוזיקה הממוחשבת
   let custom = {}, audio = null, audioMode = null;
+  // כל שיר נשמר בצד עם המיקום שלו: כשחוזרים לאותו מצב - ממשיכים מאיפה שעצר (גם אחרי רענון הדף)
+  const players = {};
+  const posKey = url => 'trivia-music-pos:' + url;
+  function playerFor(url) {
+    if (players[url]) return players[url];
+    const a = new Audio(url); a.loop = true; a.preload = 'auto';
+    try { const t = parseFloat(localStorage.getItem(posKey(url)) || '0'); if (t > 0) a.addEventListener('loadedmetadata', () => { if (!a.currentTime && t < (a.duration || Infinity)) a.currentTime = t; }, { once: true }); } catch {}
+    a.addEventListener('timeupdate', () => { try { localStorage.setItem(posKey(url), String(a.currentTime)); } catch {} });
+    return (players[url] = a);
+  }
   function stopAudio(fade) {
     if (!audio) return;
     const a = audio; audio = null; audioMode = null;
+    clearInterval(a._fade);
     if (!fade) { a.pause(); return; }
     const v0 = a.volume; let k = 0;
-    const t = setInterval(() => { k++; a.volume = Math.max(0, v0 * (1 - k / 8)); if (k >= 8) { clearInterval(t); a.pause(); } }, 40);
+    a._fade = setInterval(() => { k++; a.volume = Math.max(0, v0 * (1 - k / 8)); if (k >= 8) { clearInterval(a._fade); a.pause(); } }, 40);
   }
   function playAudio(m) {
     if (audioMode === m && audio) return;
+    const a = playerFor(custom[m]);
+    if (audio === a) { audioMode = m; return; }   // אותו שיר במצב אחר - פשוט ממשיך
     stopAudio(true);
-    const a = new Audio(custom[m]);
-    a.loop = true; a.volume = muted ? 0 : Math.min(1, volume * 0.9);
-    a.play().catch(() => {});
+    clearInterval(a._fade);
+    const target = muted ? 0 : Math.min(1, volume * 0.9);
+    a.volume = 0; a.play().catch(() => {});
+    let k = 0; a._fade = setInterval(() => { k++; a.volume = target * Math.min(1, k / 8); if (k >= 8) clearInterval(a._fade); }, 40);
     audio = a; audioMode = m;
   }
   try { volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem('trivia-music-vol') ?? '0.5'))); muted = localStorage.getItem('trivia-music-muted') === '1'; } catch {}
@@ -139,7 +154,7 @@ const Music = (() => {
     // מעבר בין מצבים עם דעיכה קצרה
     play(m) {
       if (custom[m] && style !== 'off') {   // קובץ משלי למצב הזה
-        if (mode) { const was = mode; mode = null; if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); void was; }
+        if (mode) { stepOf[mode] = step; const was = mode; mode = null; if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); void was; }
         playAudio(m);
         return;
       }
@@ -151,7 +166,8 @@ const Music = (() => {
       master.gain.cancelScheduledValues(now);
       master.gain.setTargetAtTime(0, now, 0.06);
       setTimeout(() => {
-        mode = m; step = 0; intensity = 0; nextTime = ctx.currentTime + 0.05;
+        if (mode) stepOf[mode] = step;
+        mode = m; step = stepOf[m] || 0; intensity = 0; nextTime = ctx.currentTime + 0.05;
         master.gain.cancelScheduledValues(ctx.currentTime);
         master.gain.setTargetAtTime(level(), ctx.currentTime, 0.25);
         if (!timer) timer = setInterval(tick, 25);
@@ -159,6 +175,7 @@ const Music = (() => {
     },
     stop() {
       stopAudio(true);
+      if (mode) stepOf[mode] = step;
       mode = null;
       if (timer) { clearInterval(timer); timer = null; }
       if (master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); }
