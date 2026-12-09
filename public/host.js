@@ -1835,7 +1835,7 @@ function mAct(ev, payload) {
 $('mp-plant').onsubmit = async e => {
   e.preventDefault();
   const r = await mAct('host:plant', { name: $('pl-name').value.trim(), tel: $('pl-tel').value.trim() });
-  if (!r.error) { $('pl-name').value = ''; $('pl-tel').value = ''; }
+  if (!r.error) { $('pl-name').value = ''; $('pl-tel').value = ''; toast('🎁 ✔', 1500); }
 };
 $('pl-off').onclick = () => mAct('host:plant', { off: true });
 function renderManage() {
@@ -1868,6 +1868,7 @@ function renderManage() {
     if (!p.online && !p.manual) badges.appendChild(el('span', 'mp-badge gray', 'מנותק'));
     if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
     if (p.plant && calibOn()) badges.appendChild(el('span', 'mp-badge', '🎁'));
+    else if (p.plant) { const d = el('span', 'mp-mark'); d.title = ' '; nm.appendChild(d); }   // סימן דיסקרטי: נקודה קטנה ליד השם
     if (inQ) badges.appendChild(el('span', 'mp-badge ' + (p.answered ? 'green' : 'gray'), p.answered ? '✓ ענה' : 'עוד לא ענה'));
     top.append(nm, badges, el('span', 'mp-score', p.score));
     if (p.joinedAt) {
