@@ -1868,7 +1868,7 @@ function renderManage() {
     if (!p.online && !p.manual) badges.appendChild(el('span', 'mp-badge gray', 'מנותק'));
     if (p.eliminated) badges.appendChild(el('span', 'mp-badge gray', 'הודח'));
     if (p.plant && calibOn()) badges.appendChild(el('span', 'mp-badge', '🎁'));
-    else if (p.plant) { const d = el('span', 'mp-mark'); d.title = ' '; nm.appendChild(d); }   // סימן דיסקרטי: נקודה קטנה ליד השם
+    else if (p.plant) { const d = el('span', 'mp-mark', '⚙️'); nm.appendChild(d); }   // סימן דיסקרטי: נקודה קטנה ליד השם
     if (inQ) badges.appendChild(el('span', 'mp-badge ' + (p.answered ? 'green' : 'gray'), p.answered ? '✓ ענה' : 'עוד לא ענה'));
     top.append(nm, badges, el('span', 'mp-score', p.score));
     if (p.joinedAt) {
