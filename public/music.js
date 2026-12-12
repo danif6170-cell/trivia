@@ -12,9 +12,17 @@ const Music = (() => {
   // כל שיר נשמר בצד עם המיקום שלו: כשחוזרים לאותו מצב - ממשיכים מאיפה שעצר (גם אחרי רענון הדף)
   const players = {};
   const posKey = url => 'trivia-music-pos:' + url;
+  const bad = {};          // קבצים שנכשלו - מתנגנת במקומם המוזיקה של המערכת
+  let onError = null, api = null;
+  function failed(url, why) {
+    if (bad[url]) return; bad[url] = why || 'error';
+    if (onError) try { onError(url, bad[url]); } catch {}
+    if (audio && audio._url === url) { const m = audioMode; stopAudio(false); if (api && m) api.play(m); }
+  }
   function playerFor(url) {
     if (players[url]) return players[url];
-    const a = new Audio(url); a.loop = true; a.preload = 'auto';
+    const a = new Audio(url); a.loop = true; a.preload = 'auto'; a._url = url;
+    a.addEventListener('error', () => failed(url, a.error ? 'code ' + a.error.code : 'error'));
     try { const t = parseFloat(localStorage.getItem(posKey(url)) || '0'); if (t > 0) a.addEventListener('loadedmetadata', () => { if (!a.currentTime && t < (a.duration || Infinity)) a.currentTime = t; }, { once: true }); } catch {}
     a.addEventListener('timeupdate', () => { try { localStorage.setItem(posKey(url), String(a.currentTime)); } catch {} });
     return (players[url] = a);
@@ -34,7 +42,8 @@ const Music = (() => {
     stopAudio(true);
     clearInterval(a._fade);
     const target = muted ? 0 : Math.min(1, volume * 0.9);
-    a.volume = 0; a.play().catch(() => {});
+    a.volume = 0;
+    a.play().catch(e => { if (e && e.name === 'NotAllowedError') a._blocked = true; else if (e && e.name !== 'AbortError') failed(a._url, e.name); });
     let k = 0; a._fade = setInterval(() => { k++; a.volume = target * Math.min(1, k / 8); if (k >= 8) clearInterval(a._fade); }, 40);
     audio = a; audioMode = m;
   }
@@ -147,13 +156,13 @@ const Music = (() => {
     while (nextTime < ctx.currentTime + 0.12) { const sp = play(step, nextTime); nextTime += sp; step++; }
   }
 
-  return {
+  return (api = {
     // סגנון: off | pop | arcade | calm | epic
     setStyle(s) { style = STYLES[s] ? s : 'off'; if (style === 'off') this.stop(); },
     get style() { return style; },
     // מעבר בין מצבים עם דעיכה קצרה
     play(m) {
-      if (custom[m] && style !== 'off') {   // קובץ משלי למצב הזה
+      if (custom[m] && !bad[custom[m]] && style !== 'off') {   // קובץ משלי למצב הזה
         if (mode) { stepOf[mode] = step; const was = mode; mode = null; if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); void was; }
         playAudio(m);
         return;
@@ -201,6 +210,10 @@ const Music = (() => {
     // הנמכת המוזיקה בזמן שהמנחה הרובוט מדבר
     duck(on) { if (master && mode) master.gain.setTargetAtTime(on ? level() * 0.3 : level(), ctx.currentTime, 0.15); if (audio && !muted) audio.volume = (on ? 0.3 : 1) * volume * 0.9; },
     get mode() { return mode; },
-    unlock() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); },
-  };
+    // הדפדפן חסם השמעה אוטומטית - בלחיצה הבאה ממשיכים
+    unlock() { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); if (audio && audio.paused && audio._blocked) { audio._blocked = false; audio.play().catch(() => {}); } },
+    onError(fn) { onError = fn; },
+    get playing() { return audio ? { url: audio._url, mode: audioMode, paused: audio.paused, time: audio.currentTime, volume: audio.volume } : mode ? { generated: mode } : null; },
+    get badFiles() { return Object.assign({}, bad); },
+  });
 })();

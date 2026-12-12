@@ -1067,3 +1067,6 @@ body:has(#game-toolbar:not(.hidden)) .game-view { padding-top: 50px; }
 .nav-link.on { background: rgba(139,92,246,.35); }
 .mp-plant { border: 1px dashed #c4b5fd; border-radius: 10px; padding: 6px; margin-top: 6px; align-items: center; }
 .mp-mark { font-size: .75em; margin-inline-start: 6px; opacity: .75; vertical-align: middle; }
+.mm-status { font-size: .85em; opacity: .75; }
+.mm-status.ok { color: #15803d; opacity: 1; }
+.mm-status.bad { color: #b45309; opacity: 1; font-weight: 700; }

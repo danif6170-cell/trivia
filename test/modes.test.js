@@ -644,3 +644,14 @@ test('surprise winner (hidden): always counted correct at a natural time and ran
     } finally { await ctx.close(); }
   }
 });
+
+test('my music files reach the game settings (lobby, question, reveal, end)', async () => {
+  const ctx = await start();
+  try {
+    const mf = { lobby: 'https://res.cloudinary.com/x/video/upload/v1/a.mp3', question: 'https://res.cloudinary.com/x/video/upload/v1/b.mp3', reveal: 'https://res.cloudinary.com/x/video/upload/v1/c.mp3', end: 'https://res.cloudinary.com/x/video/upload/v1/d.mp3', bad: 'https://x.co/z.mp3' };
+    const { created } = await game(ctx, { musicFiles: mf, questions: [{ text: 'ש', options: ['א', 'ב'], correct: 0 }] });
+    const s = created.settings.musicFiles;
+    assert.deepEqual(Object.keys(s).sort(), ['end', 'lobby', 'question', 'reveal']);
+    assert.equal(s.question, mf.question);
+  } finally { await ctx.close(); }
+});

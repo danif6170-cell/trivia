@@ -20,6 +20,7 @@ function syncMusic(v) {
   const paused = !$('pause-overlay').classList.contains('hidden');
   Music.play(paused ? 'pause' : MUSIC_FOR[v]);
 }
+if (typeof Music !== 'undefined') Music.onError(() => toast('⚠️ אחד מקבצי המוזיקה שלך לא מתנגן - מתנגנת במקומו המוזיקה של המערכת. בדוק אותו ב"מוזיקה משלי"', 6000));
 function renderMusicCtl() { $('music-mute').textContent = Music.muted ? '🔇' : '🎵'; $('music-vol').value = Math.round(Music.volume * 100); }
 $('music-mute').onclick = () => { Music.toggleMute(); renderMusicCtl(); };
 $('music-vol').oninput = e => { Music.setVolume(e.target.value / 100); if (Music.muted) Music.toggleMute(); renderMusicCtl(); };
@@ -669,7 +670,7 @@ function mediaField(q, kind, label, touched) {
     if (!f) return;
     up.disabled = true;
     try {
-      const m = await uploadFile(f, p => { up.textContent = Math.round(p * 100) + '%'; });
+      const m = await uploadFile(f, p => { up.textContent = (p < 0 ? '⚙️ ' : '') + Math.round(Math.abs(p) * 100) + '%'; });
       q[kind] = m.url; url.value = m.url.startsWith('data:') ? '' : m.url; preview(); touched();
     } catch (e) { toast(e.message, 6000); }
     finally { up.disabled = false; up.textContent = '⬆️ העלאה'; }
@@ -695,6 +696,61 @@ function move(i, d) {
   markDirty(); renderQuestions();
 }
 
+// ---------- בדיקת קובץ שמע: האם הדפדפן באמת מצליח לטעון ולנגן אותו, ומה האורך ----------
+const audioProbes = {};
+function probeAudio(url, timeout = 20000) {
+  if (audioProbes[url]) return audioProbes[url];
+  const p = new Promise(resolve => {
+    const a = new Audio(); a.preload = 'metadata'; a.muted = true;
+    let done = false;
+    const fin = r => { if (done) return; done = true; clearTimeout(t); a.removeAttribute('src'); try { a.load(); } catch {} resolve(r); };
+    const t = setTimeout(() => fin({ ok: false, error: 'הקובץ לא נטען תוך ' + Math.round(timeout / 1000) + ' שניות' }), timeout);
+    a.onloadedmetadata = () => {
+      const d = a.duration;
+      if (d === Infinity || Number.isNaN(d)) return fin({ ok: true, duration: 0 });
+      fin(d > 0.3 ? { ok: true, duration: d } : { ok: false, error: 'הקובץ ריק (אורך 0)' });
+    };
+    a.onerror = async () => {
+      const code = a.error ? a.error.code : 0;
+      let why = { 1: 'הטעינה בוטלה', 2: 'בעיית רשת', 3: 'הקובץ פגום או בפורמט שהדפדפן לא מכיר', 4: url.startsWith('blob:') ? 'הקובץ פגום או בפורמט שהדפדפן לא מכיר' : 'הקובץ לא נמצא או בפורמט לא נתמך' }[code] || 'שגיאה לא ידועה';
+      if (/^https?:/.test(url)) try { const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) why = 'השרת החזיר שגיאה ' + r.status; else if (!Number(r.headers.get('content-length'))) why = 'הקובץ בענן ריק (0 בתים)'; } catch {}
+      fin({ ok: false, error: why });
+    };
+    a.src = url;
+  });
+  audioProbes[url] = p;
+  p.then(r => { if (!r.ok) setTimeout(() => { delete audioProbes[url]; }, 30000); });
+  return p;
+}
+// המרת קובץ שמע ל-MP3 תקני בדפדפן (פותר קבצים "מוזרים" - למשל שהורדו מיוטיוב - שהענן לא מזהה כשמע)
+let lameLoading = null;
+function loadLame() {
+  if (window.lamejs) return Promise.resolve();
+  return lameLoading || (lameLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/vendor/lame.min.js'; sc.onload = res; sc.onerror = () => { lameLoading = null; rej(new Error('lame')); }; document.head.appendChild(sc); }));
+}
+async function toMp3(file, onProgress) {
+  await loadLame();
+  const buf = await file.arrayBuffer();
+  const ac = new OfflineAudioContext(2, 1, 44100);
+  const audioBuf = await ac.decodeAudioData(buf);
+  const chans = Math.min(2, audioBuf.numberOfChannels);
+  const enc = new lamejs.Mp3Encoder(chans, 44100, 160);
+  const L = audioBuf.getChannelData(0), R = chans > 1 ? audioBuf.getChannelData(1) : null;
+  const toI16 = (f, a, b) => { const o = new Int16Array(b - a); for (let i = a; i < b; i++) { const v = Math.max(-1, Math.min(1, f[i])); o[i - a] = v < 0 ? v * 0x8000 : v * 0x7FFF; } return o; };
+  const out = [], block = 1152 * 200;
+  for (let i = 0; i < L.length; i += block) {
+    const e = Math.min(L.length, i + block);
+    const mp3 = R ? enc.encodeBuffer(toI16(L, i, e), toI16(R, i, e)) : enc.encodeBuffer(toI16(L, i, e));
+    if (mp3.length) out.push(new Uint8Array(mp3));
+    if (onProgress) onProgress(e / L.length);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  const end = enc.flush(); if (end.length) out.push(new Uint8Array(end));
+  return { file: new File(out, file.name.replace(/\.[a-z0-9]+$/i, '') + '.mp3', { type: 'audio/mpeg' }), duration: audioBuf.duration };
+}
+
+const fmtDur = d => Math.floor(d / 60) + ':' + String(Math.floor(d % 60)).padStart(2, '0');
+
 // ---------- העלאת קבצים: לענן (Cloudinary) או תמונה מכווצת בתוך החידון ----------
 async function uploadFile(file, onProgress) {
   const isAudio = file.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name);
@@ -704,6 +760,23 @@ async function uploadFile(file, onProgress) {
   if (!status.cloud) {
     if (isVideo) throw new Error('להעלאת סרטונים צריך להגדיר אחסון בענן (CLOUDINARY_URL). בינתיים אפשר להדביק קישור YouTube.');
     return { url: await compressImage(file) };
+  }
+  // שמע: בודקים קודם שהקובץ עצמו תקין (לא ריק ושהדפדפן יודע לנגן אותו)
+  let localDur = 0;
+  if (isAudio) {
+    if (!file.size) throw new Error('הקובץ ריק (0 בתים)');
+    const lu = URL.createObjectURL(file);
+    const pr = await probeAudio(lu, 15000); URL.revokeObjectURL(lu); delete audioProbes[lu];
+    if (!pr.ok) throw new Error('הקובץ לא תקין: ' + pr.error + '. נסה קובץ MP3');
+    localDur = pr.duration;
+    // ממירים ל-MP3 תקני לפני ההעלאה (קטן יותר, ומתנגן בכל מקום). אם ההמרה נכשלת - מעלים את המקור
+    if (file.size <= 80 * 1048576) {
+      try {
+        const name = file.name;
+        const r = await toMp3(file, p => onProgress && onProgress(-p));
+        if (r.file.size > 1000) { file = r.file; localDur = r.duration || localDur; file._orig = name; }
+      } catch (e) { console.warn('mp3 convert failed', e); }
+    }
   }
   const sig = await api('POST', '/api/media/sign', {});
   const max = isVideo ? sig.maxVideo : sig.maxImage;
@@ -719,9 +792,15 @@ async function uploadFile(file, onProgress) {
     x.onerror = () => reject(new Error('ההעלאה נכשלה - בדוק את החיבור'));
     x.send(fd);
   });
+  if (!res.secure_url) throw new Error('ההעלאה נכשלה - לא התקבלה כתובת מהענן');
+  // שמע: מוודאים שהקובץ באמת מתנגן מהענן לפני ששומרים
+  if (isAudio) {
+    const pr = await probeAudio(res.secure_url);
+    if (!pr.ok) throw new Error('הקובץ עלה לענן אבל לא מתנגן משם: ' + pr.error);
+  }
   return api('POST', '/api/media', {
     url: res.secure_url, publicId: res.public_id, type: isAudio || res.is_audio ? 'audio' : res.resource_type === 'video' ? 'video' : 'image',
-    name: file.name, bytes: res.bytes, width: res.width, height: res.height, duration: res.duration,
+    name: file._orig || file.name, bytes: res.bytes || file.size, width: res.width, height: res.height, duration: res.duration || localDur,
   });
 }
 
@@ -788,11 +867,18 @@ function renderMyMusic() {
     row.appendChild(el('span', 'mm-label', label));
     const url = quiz.musicFiles[slot];
     const info = url && mediaByUrl[url];
-    const dur = info && info.duration ? ' · ' + Math.floor(info.duration / 60) + ':' + String(Math.round(info.duration % 60)).padStart(2, '0') : '';
+    const dur = '';
     const nm = info && info.name ? info.name.replace(/\.[a-z0-9]+$/i, '') : url ? decodeURIComponent(url.split('/').pop()).replace(/\.[a-z0-9]+$/i, '') : '';
     const name = el('span', 'mm-name', url ? '🎵 ' + nm.slice(0, 50) + dur : 'מוזיקה של המערכת');
     if (!url) name.classList.add('muted');
-    if (info && !info.duration) { name.textContent += ' ⚠️ (נראה שהקובץ ריק - כדאי להעלות שוב)'; name.style.color = '#b45309'; }
+    if (url) {
+      // בדיקה אמיתית: טוענים את הקובץ ומציגים את האורך, או את הסיבה שהוא לא מתנגן
+      const st = el('span', 'mm-status', ' · בודק...'); name.appendChild(st);
+      probeAudio(url).then(r => {
+        if (r.ok) { st.textContent = r.duration ? ' · ' + fmtDur(r.duration) : ''; st.className = 'mm-status ok'; }
+        else { st.textContent = ' ⚠️ ' + r.error + ' - העלה שוב'; st.className = 'mm-status bad'; }
+      });
+    }
     row.appendChild(name);
     const up = el('button', 'small secondary', url ? '🔄 החלפה' : '⬆️ העלאה'); up.type = 'button';
     up.onclick = () => {
@@ -801,7 +887,7 @@ function renderMyMusic() {
         const file = f.files[0]; if (!file) return;
         up.disabled = true; up.textContent = 'מעלה... 0%';
         try {
-          const m = await uploadFile(file, p => { up.textContent = 'מעלה... ' + Math.round(p * 100) + '%'; });
+          const m = await uploadFile(file, p => { up.textContent = p < 0 ? 'ממיר... ' + Math.round(-p * 100) + '%' : 'מעלה... ' + Math.round(p * 100) + '%'; });
           quiz.musicFiles[slot] = m.url; mediaByUrl[m.url] = m; markDirty(); toast('המוזיקה נשמרה: ' + label);
         } catch (e) { toast(e.message, 6000); }
         renderMyMusic();
@@ -1201,7 +1287,7 @@ $('media-file').onchange = async e => {
   for (let i = 0; i < files.length; i++) {
     bar.classList.remove('hidden');
     try {
-      await uploadFile(files[i], p => { bar.firstChild.style.width = Math.round(p * 100) + '%'; bar.lastChild.textContent = files[i].name + ' ' + Math.round(p * 100) + '%'; });
+      await uploadFile(files[i], p => { bar.firstChild.style.width = Math.round(Math.abs(p) * 100) + '%'; bar.lastChild.textContent = files[i].name + (p < 0 ? ' ממיר ' : ' ') + Math.round(Math.abs(p) * 100) + '%'; });
     } catch (err) { toast(files[i].name + ': ' + err.message, 6000); }
   }
   bar.classList.add('hidden');
