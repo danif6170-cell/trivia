@@ -459,7 +459,7 @@ function questionCard(q, qi, number) {
   typeSel.onchange = () => { convertType(q, typeSel.value); openItems.add(q); touched(); renderQuestions(); };
   tools.appendChild(typeSel);
   const mk = (txt, cls, tip, fn) => { const b = el('button', cls + ' small', txt); b.type = 'button'; b.title = tip; b.onclick = fn; tools.appendChild(b); return b; };
-  if (q.type === 'quiz' || q.type === 'poll') mk('✨ AI', 'ai-btn', 'עזרה מ-AI לשאלה הזו: השלמת תשובות, ניסוח מחדש או שאלה חדשה', () => openAssist(q));
+  if ((q.type === 'quiz' || q.type === 'poll') && status.ai) mk('✨ AI', 'ai-btn', 'עזרה מ-AI לשאלה הזו: השלמת תשובות, ניסוח מחדש או שאלה חדשה', () => openAssist(q));
   mk('⬆', 'secondary', 'הזזה למעלה', () => move(qi, -1)).disabled = qi === 0;
   mk('⬇', 'secondary', 'הזזה למטה', () => move(qi, 1)).disabled = qi === quiz.questions.length - 1;
   mk('⧉', 'secondary', 'שכפול', () => { const c = structuredClone(q); delete c.ai; openItems.add(c); quiz.questions.splice(qi + 1, 0, c); markDirty(); renderQuestions(); });
@@ -931,7 +931,7 @@ function renderRobotSettings() {
   $('robot-persona').value = quiz.robotPersona || 'friendly';
   $('robot-ai').checked = quiz.robotAI !== false;
   $('robot-notes').value = quiz.robotNotes || '';
-  if (!status.ai && v === 'ai') $('robot-voice-hint').textContent = 'קול טבעי ותגובות AI צריכים מפתח GEMINI בשרת. בלעדיו הרובוט משתמש בקול הדפדפן.';
+  if (!status.ai && v === 'ai') $('robot-voice-hint').textContent = status.aiServer ? '🔒 קול טבעי ותגובות AI פתוחים רק למשתמשים מורשים. בינתיים הרובוט משתמש בקול הדפדפן.' : 'קול טבעי ותגובות AI צריכים מפתח GEMINI בשרת. בלעדיו הרובוט משתמש בקול הדפדפן.';
 }
 // בדיקה אם תוכנת הדמות פועלת במחשב הזה
 async function checkAvatar() {
@@ -1112,7 +1112,7 @@ function openAssist(q) {
   dlg.querySelector('input[name="as-mode"][value="' + mode + '"]').checked = true;
   $('as-topic').value = $('as-topic').value || quiz.title || '';
   syncAssist();
-  if (!status.ai) $('as-err').textContent = 'יצירה ב-AI לא מוגדרת בשרת (צריך מפתח GEMINI / GROQ / OPENROUTER).';
+  if (!status.ai) $('as-err').textContent = status.aiServer ? '🔒 השימוש ב-AI פתוח רק למשתמשים מורשים. פנה למנהל המערכת.' : 'יצירה ב-AI לא מוגדרת בשרת (צריך מפתח GEMINI / GROQ / OPENROUTER).';
   dlg.showModal();
 }
 function syncAssist() {
@@ -1179,6 +1179,7 @@ function download(blob, name) {
 $('ai-open').onclick = () => {
   $('ai-err').textContent = '';
   $('ai-disabled').classList.toggle('hidden', !!status.ai);
+  if (!status.ai && status.aiServer) $('ai-disabled').textContent = '🔒 השימוש ב-AI פתוח רק למשתמשים מורשים. פנה למנהל המערכת כדי לקבל הרשאה.';
   $('ai-go').disabled = !status.ai;
   $('ai-dialog').showModal();
   $('ai-topic').focus();
@@ -1625,7 +1626,11 @@ async function loadUsers() {
       [['one', '🎮 משחק פעיל אחד (נסגר אוטומטית)'], ['always', '♾️ ללא הגבלה - פתוח תמיד']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; gm.appendChild(o); });
       gm.value = u.gameMode === 'always' ? 'always' : 'one';
       gm.onchange = async () => { try { await api('PUT', '/api/users/' + u.id, { gameMode: gm.value }); toast('עודכן'); } catch (e) { toast(e.message); } };
-      act.append(tog, pw, gm);
+      // הרשאת AI - רק מי שהמנהל אישר
+      const aiB = el('button', 'small ' + (u.aiAllowed ? '' : 'secondary'), u.aiAllowed ? '✨ AI מאושר' : '🔒 AI חסום');
+      aiB.title = u.aiAllowed ? 'לחיצה תחסום את השימוש ב-AI' : 'לחיצה תאשר שימוש ב-AI';
+      aiB.onclick = async () => { try { await api('PUT', '/api/users/' + u.id, { aiAllowed: !u.aiAllowed }); toast(u.aiAllowed ? 'ה-AI נחסם' : 'ה-AI אושר'); loadUsers(); } catch (e) { toast(e.message); } };
+      act.append(tog, pw, gm, aiB);
     }
     tr.appendChild(td); t.appendChild(tr);
   }
@@ -2473,7 +2478,7 @@ const Chat = (() => {
     load(); loaded = true; render();
   }
   function sync(v) {
-    const ok = ADMIN_VIEWS.includes(v) && status.user;
+    const ok = ADMIN_VIEWS.includes(v) && status.user && status.ai;
     $('chat-fab').classList.toggle('hidden', !ok || !$('chat').classList.contains('hidden'));
     if (!ok) $('chat').classList.add('hidden');
     if (ok && !loaded) init();

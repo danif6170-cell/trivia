@@ -601,3 +601,22 @@ test('assistant name: default, admin can rename, others cannot', async () => {
     assert.equal((await http(ctx, 'PUT', '/api/assistant', { name: 'פורץ' }, u)).status, 403);
   } finally { await ctx.close(); }
 });
+
+test('AI is open only to the admin and users the admin approved', async () => {
+  const ctx = await start();
+  try {
+    const admin = await login(ctx);
+    const u = (await http(ctx, 'POST', '/api/users', { name: 'רגיל', email: 'ai@x.co', password: 'secret1' }, admin)).body;
+    const lr = await http(ctx, 'POST', '/api/login', { email: 'ai@x.co', password: 'secret1' });
+    const c = lr.headers.get('set-cookie').split(';')[0];
+    for (const [m, pth] of [['POST', '/api/generate'], ['POST', '/api/ai/assist'], ['POST', '/api/robot/tts'], ['POST', '/api/robot/line'], ['POST', '/api/assistant/chat']]) {
+      assert.equal((await http(ctx, m, pth, {}, c)).status, 403, pth + ' blocked');
+    }
+    assert.equal((await http(ctx, 'GET', '/api/status', undefined, c)).body.ai, false);
+    assert.equal((await http(ctx, 'PUT', '/api/users/' + u.id, { aiAllowed: true }, c)).status, 403, 'user cannot approve himself');
+    assert.equal((await http(ctx, 'PUT', '/api/users/' + u.id, { aiAllowed: true }, admin)).status, 200);
+    assert.notEqual((await http(ctx, 'POST', '/api/robot/line', { event: 'start' }, c)).status, 403, 'approved user passes the gate');
+    assert.equal((await http(ctx, 'GET', '/api/users', undefined, admin)).body.find(x => x.id === u.id).aiAllowed, true);
+    assert.notEqual((await http(ctx, 'POST', '/api/robot/line', { event: 'start' }, admin)).status, 403, 'admin always allowed');
+  } finally { await ctx.close(); }
+});

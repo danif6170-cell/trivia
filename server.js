@@ -60,7 +60,8 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
       user, loggedIn: !!user, signup: auth.allowSignup, signupInfo: auth.signupInfo(), adminLogin: !!env.ADMIN_PASSWORD,
       teamThemes: Object.fromEntries(Object.entries(TEAM_THEMES).map(([k, v]) => [k, v])), maxTeams: MAX_TEAMS,
       storage: store.mode, warning: store.warning || null,
-      ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY),
+      ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) && !!user && (user.role === 'admin' || !!user.aiAllowed),
+      aiServer: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY),
       cloud: !!env.CLOUDINARY_URL,
       phone: env.YEMOT_PHONE || null,
     });
@@ -160,6 +161,9 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   // אנשי קשר (ייבוא מאקסל) - להצגת שם המתקשר בטלפון
   attachContacts(api, { store, log });
 
+  // ה-AI פתוח רק למנהל ולמשתמשים שהמנהל אישר
+  const aiGate = (req, res, next) => (req.user.role === 'admin' || req.user.aiAllowed) ? next() : res.status(403).json({ error: 'השימוש ב-AI פתוח רק למשתמשים מורשים. פנה למנהל המערכת.' });
+  for (const pth of ['/generate', '/ai', '/robot', '/assistant/chat']) api.use(pth, aiGate);
   let aiBusy = 0;
   api.post('/generate', wrap(async (req, res) => {
     if (aiBusy >= 3) return res.status(429).json({ error: 'יש כבר יצירה בתהליך, נסה שוב בעוד רגע' });
