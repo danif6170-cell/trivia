@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>חיבור האימייל לקו הטלפוני</title>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>ol{padding-inline-start:24px}li{margin-bottom:10px;line-height:1.6}textarea{direction:ltr;font-family:monospace;font-size:.85rem;height:150px}a{color:#1d5fb8}</style>
+</head>
+<body>
+<div class="wrap" style="max-width:760px">
+  <h1 id="title">חיבור האימייל לקו הטלפוני</h1>
+  <p id="msg" role="status" style="margin-bottom:12px">טוען</p>
+  <form id="main" class="hidden">
+    <div class="card">
+      <h2>1. העתקת הקוד</h2>
+      <p>הקוד רץ בחשבון גוגל שלך. הוא מאפשר לקו לקרוא אימיילים ולהעביר אותם לאשפה. הסיסמה שלך לא נמסרת, אבל מי שמנהל את השרת מחזיק במפתח לחיבור הזה, ולכן כדאי לחבר רק אם סומכים עליו.</p>
+      <textarea id="code" readonly aria-label="הקוד להעתקה"></textarea>
+      <button type="button" id="copy" style="margin-top:10px">העתקת הקוד</button>
+    </div>
+    <div class="card">
+      <h2>2. הדבקה בחשבון גוגל</h2>
+      <ol>
+        <li>פותחים <a href="https://script.google.com/create" target="_blank" rel="noopener">פרויקט חדש</a>, בחשבון שאת האימיילים שלו רוצים לשמוע.</li>
+        <li>מוחקים את מה שכתוב שם, מדביקים את הקוד ושומרים.</li>
+        <li>לוחצים למעלה על <b>פריסה</b> (Deploy) ואז על <b>פריסה חדשה</b> (New deployment).</li>
+        <li>בגלגל השיניים בוחרים <b>אפליקציית אינטרנט</b> (Web app).</li>
+        <li>בשדה <b>הפעלה בתור</b> (Execute as) בוחרים <b>אני</b> (Me). בשדה <b>למי יש גישה</b> (Who has access) בוחרים <b>כולם</b> (Anyone). הגישה עצמה מוגנת במפתח שבקוד.</li>
+        <li>לוחצים על <b>פריסה</b> ומאשרים את ההרשאות. גוגל תציג אזהרה שהאפליקציה לא מאומתת, כי זה סקריפט פרטי. ממשיכים דרך <b>מתקדם</b> (Advanced).</li>
+        <li>מעתיקים את כתובת אפליקציית האינטרנט, שמסתיימת ב־exec.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>3. סיום</h2>
+      <label for="url">הכתובת שהעתקת</label><input id="url" dir="ltr" required>
+      <label for="pin">קוד סודי לכניסה בטלפון, 4 עד 8 ספרות</label><input id="pin" type="password" inputmode="numeric" pattern="\d{4,8}" maxlength="8" autocomplete="new-password" required>
+      <button id="save" style="margin-top:14px">חיבור</button>
+      <p id="err" role="alert" style="color:#b91c1c;margin-top:10px"></p>
+    </div>
+  </form>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1);
+async function post(url, body) {
+  const r = await fetch('/api/line-setup/' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'שגיאה'); return d;
+}
+post('info').then(d => { $('title').textContent = 'שלום ' + d.name + ', חיבור האימייל לקו הטלפוני'; $('code').value = d.script; $('msg').textContent = ''; $('main').classList.remove('hidden'); }).catch(e => { $('msg').textContent = e.message; });
+$('copy').onclick = async () => { $('code').select(); try { await navigator.clipboard.writeText($('code').value); } catch { document.execCommand('copy'); } $('copy').textContent = 'הועתק'; };
+$('main').onsubmit = async e => {
+  e.preventDefault(); $('err').textContent = ''; $('save').disabled = true; $('save').textContent = 'בודק את החיבור';
+  try { const d = await post('save', { url: $('url').value, pin: $('pin').value }); $('main').classList.add('hidden'); $('msg').textContent = 'התיבה ' + (d.email || '') + ' מחוברת. אפשר להתקשר לקו.'; }
+  catch (x) { $('err').textContent = x.message; }
+  $('save').disabled = false; $('save').textContent = 'חיבור';
+};
+</script>
+</body>
+</html>

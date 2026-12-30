@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הקו הטלפוני - משתמשים</title>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="wrap">
+  <h1>הקו הטלפוני</h1>
+  <p id="msg" role="status" style="margin-bottom:12px"></p>
+  <div id="main" class="hidden">
+    <form id="form" class="card">
+      <h2 id="form-title">הוספת חבר</h2>
+      <label for="name">שם</label><input id="name" maxlength="40" required>
+      <label for="phones">מספרי טלפון, מופרדים בפסיק</label><input id="phones" inputmode="tel" required>
+      <div class="row" style="margin-top:14px"><button class="shrink">שמירה</button><button type="button" id="cancel" class="secondary shrink hidden">ביטול</button></div>
+    </form>
+    <div id="link-card" class="card hidden">
+      <h2>קישור אישי</h2>
+      <p id="link-text"></p>
+      <label for="link">הקישור תקף לשבוע ומוצג פעם אחת</label><input id="link" readonly dir="ltr">
+      <button id="copy" style="margin-top:12px">העתקה</button>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let editing = null;
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+async function call(method, url, body) {
+  const r = await fetch('/api/' + url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'שגיאה'), { status: r.status });
+  return d;
+}
+const guard = fn => async e => { e && e.preventDefault && e.preventDefault(); $('msg').textContent = ''; try { await fn(); } catch (err) { $('msg').textContent = err.message; } };
+function showLink(name, token) {
+  $('link').value = location.origin + '/phones-setup#' + token;
+  $('link-text').textContent = 'לשליחה אל ' + name + ' בלבד. דרך הקישור בוחרים קוד סודי ומחברים את תיבת האימייל.';
+  $('link-card').classList.remove('hidden');
+}
+function edit(u) {
+  editing = u ? u.id : null;
+  $('form-title').textContent = u ? 'עריכת ' + u.name : 'הוספת חבר';
+  $('name').value = u ? u.name : ''; $('phones').value = u ? u.phones.join(', ') : '';
+  $('cancel').classList.toggle('hidden', !u);
+}
+async function load() {
+  let d;
+  try { d = await call('GET', 'line-users'); } catch (e) {
+    if (e.status === 401 || e.status === 403) { $('msg').textContent = 'צריך להיכנס כמנהל במסך ניהול המשחק, ואז לחזור לכאן. '; const a = el('a', 'למסך הניהול'); a.href = '/host'; a.style.color = '#ffb703'; $('msg').append(a); return; }
+    throw e;
+  }
+  $('main').classList.remove('hidden');
+  if (!d.active) $('msg').textContent = 'הקו עדיין כבוי: חסר בשרת המפתח LINE_KEY';
+  $('list').replaceChildren(...d.users.map(u => {
+    const c = el('div', '', 'card'); c.append(el('h2', u.name), el('p', u.phones.join(', ')));
+    c.append(el('p', (u.connected ? 'אימייל מחובר' : 'אימייל לא מחובר') + ' · ' + (u.hasPin ? 'יש קוד סודי' : 'אין קוד סודי'), 'muted'));
+    const row = el('div', '', 'row'); row.style.marginTop = '12px';
+    const b = (t, cls, fn) => { const x = el('button', t, cls + ' shrink'); x.onclick = guard(fn); row.append(x); };
+    b('קישור אישי חדש', '', async () => { showLink(u.name, (await call('POST', 'line-users/' + u.id + '/link')).token); scrollTo(0, 0); });
+    b('עריכה', 'secondary', async () => { edit(u); scrollTo(0, 0); });
+    b('מחיקה', 'danger', async () => { if (confirm('למחוק את ' + u.name + '?')) { await call('DELETE', 'line-users/' + u.id); await load(); } });
+    c.append(row); return c;
+  }));
+}
+$('form').onsubmit = guard(async () => {
+  const body = { name: $('name').value, phones: $('phones').value };
+  $('link-card').classList.add('hidden');
+  const r = await call(editing ? 'PUT' : 'POST', 'line-users' + (editing ? '/' + editing : ''), body);
+  if (r.token) showLink(r.name, r.token);
+  edit(null); await load();
+});
+$('cancel').onclick = () => edit(null);
+$('copy').onclick = guard(async () => { $('link').select(); await navigator.clipboard.writeText($('link').value); $('copy').textContent = 'הועתק'; setTimeout(() => { $('copy').textContent = 'העתקה'; }, 1500); });
+guard(load)();
+</script>
+</body>
+</html>
