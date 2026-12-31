@@ -41,7 +41,7 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   // ---------- חיבור טלפוני (ימות המשיח) - לפני ה-API המוגן בסיסמה ----------
   app.use(['/api/yemot', '/yemot'], express.urlencoded({ extended: false, limit: '100kb' }));
   attachPhone(app, { phone: game.phone, env, log });
-  const line = attachLine(app, { store, env, log, fetchImpl: fetchImpl || fetch });
+  attachLine(app, { env, log });
 
   const page = name => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
   app.get('/play', page('play.html'));
@@ -162,7 +162,6 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   attachMedia(api, { store, env, fetchImpl, log });
   // אנשי קשר (ייבוא מאקסל) - להצגת שם המתקשר בטלפון
   attachContacts(api, { store, log });
-  line.attachAdmin(api, auth);
 
   // ה-AI פתוח רק למנהל ולמשתמשים שהמנהל אישר
   const aiGate = (req, res, next) => (req.user.role === 'admin' || req.user.aiAllowed) ? next() : res.status(403).json({ error: 'השימוש ב-AI פתוח רק למשתמשים מורשים. פנה למנהל המערכת.' });
