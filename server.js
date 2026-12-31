@@ -13,7 +13,6 @@ const { parseQuestionsFile } = require('./lib/import');
 const { attachGame } = require('./lib/game');
 const { TEAM_THEMES, MAX_TEAMS } = require('./lib/validate');
 const { attachPhone } = require('./lib/phone');
-const { attachLine } = require('./lib/line');
 const { attachMedia } = require('./lib/media');
 const { attachContacts } = require('./lib/contacts');
 
@@ -41,7 +40,6 @@ async function createApp(env = process.env, { store: givenStore, fetchImpl, log 
   // ---------- חיבור טלפוני (ימות המשיח) - לפני ה-API המוגן בסיסמה ----------
   app.use(['/api/yemot', '/yemot'], express.urlencoded({ extended: false, limit: '100kb' }));
   attachPhone(app, { phone: game.phone, env, log });
-  attachLine(app, { env, log });
 
   const page = name => (req, res) => res.sendFile(path.join(__dirname, 'public', name));
   app.get('/play', page('play.html'));

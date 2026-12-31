@@ -21,11 +21,5 @@ services:
         sync: false
       - key: YEMOT_PHONE
         sync: false
-      - key: LINE_PIN
-        sync: false
-      - key: LINE_KEY
-        sync: false
-      - key: LINE_PHONES
-        sync: false
       - key: SESSION_SECRET
         generateValue: true
